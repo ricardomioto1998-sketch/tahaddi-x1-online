@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: tahaddi-x1-online
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health

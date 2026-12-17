@@ -1,0 +1,1 @@
+{"dependencies":{"ws":"^8.18.0"},"description":"tahaddi X1 Online — FPS 5v5 com salas por código para jogar com amigos","engines":{"node":">=18"},"main":"server.js","name":"tahaddi-x1-online","scripts":{"start":"node server.js","test":"node test/smoke-test.js"},"version":"1.0.0"}

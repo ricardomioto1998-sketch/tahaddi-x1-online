@@ -65,7 +65,11 @@
       '<label>SEU NOME</label><input id="oName" maxlength="18" placeholder="Ex.: Ricardo">' +
       '<div class="oRow"><div><label>TIME</label><select id="oTeam">' +
         '<option value="insurgentes">Insurgentes</option><option value="militares">Militares</option></select></div>' +
-      '<div><label>PERSONAGEM</label><select id="oChar"></select></div></div>' +
+      '<div><label>PERSONAGEM</label><div style="display:flex;gap:6px;align-items:stretch">' +
+        '<button type="button" id="oCharPrev" style="flex:0 0 44px;font-size:24px;border-radius:8px;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;cursor:pointer">‹</button>' +
+        '<div id="oCharStage" style="flex:1;text-align:center;border:1px solid rgba(201,154,80,.55);border-radius:10px;padding:8px 4px"></div>' +
+        '<button type="button" id="oCharNext" style="flex:0 0 44px;font-size:24px;border-radius:8px;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;cursor:pointer">›</button></div>' +
+        '<input type="hidden" id="oChar"></div></div>' +
       '<div class="oRow"><div><label>MODO DA SALA</label><select id="oMode">' +
         '<option value="bots">Multiplayer com bots (completa 5v5)</option>' +
         '<option value="amigos">Só amigos (sem bots)</option></select></div>' +
@@ -87,7 +91,12 @@
       '<div id="lobbyInfo" class="sub" style="text-align:center;margin-top:10px"></div>' +
       '<div class="teamCols"><div class="teamBox"><h3>INSURGENTES</h3><div id="teamIns"></div></div>' +
       '<div class="teamBox"><h3>MILITARES</h3><div id="teamMil"></div></div></div>' +
-      '<label>TROCAR DE TIME / PERSONAGEM</label><div class="charPick" id="charPick"></div>' +
+      '<label>TROCAR DE TIME / PERSONAGEM</label>' +
+      '<div style="display:flex;gap:6px;align-items:center;margin:4px 0">' +
+      '<button type="button" id="lCharPrev" style="flex:0 0 44px;font-size:24px;padding:8px 0;border-radius:8px;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;cursor:pointer">‹</button>' +
+      '<div id="lCharStage" style="flex:1;text-align:center;font-family:Oswald,sans-serif;font-size:20px;letter-spacing:.08em"></div>' +
+      '<button type="button" id="lCharNext" style="flex:0 0 44px;font-size:24px;padding:8px 0;border-radius:8px;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;cursor:pointer">›</button></div>' +
+      '<div class="charPick" id="charPick"></div>' +
       '<div id="hostControls">' +
         '<div class="oRow"><div><label>MODO</label><select id="lMode">' +
           '<option value="bots">Multiplayer com bots</option><option value="amigos">Só amigos (sem bots)</option></select></div>' +
@@ -110,11 +119,34 @@
   function $(id) { return document.getElementById(id); }
   function err(msg) { $('onlineErr').textContent = msg || ''; }
 
+  var oCharIdx = 0;
+  function hex(n) { return '#' + n.toString(16).padStart(6, '0'); }
   function fillChars() {
     var team = $('oTeam').value;
-    $('oChar').innerHTML = B.CHARACTERS.filter(function (c) { return c.team === team; })
-      .map(function (c) { return '<option value="' + c.id + '">' + c.name + '</option>'; }).join('');
+    var chars = B.CHARACTERS.filter(function (c) { return c.team === team; });
+    oCharIdx = ((oCharIdx % chars.length) + chars.length) % chars.length;
+    var c = chars[oCharIdx];
+    $('oChar').value = c.id;
+    $('oCharStage').innerHTML =
+      '<div style="width:46px;height:46px;border-radius:50%;margin:0 auto;background:' + hex(c.skin) + ';border:3px solid ' + hex(c.mask) + '"></div>' +
+      '<div style="height:26px;margin:-8px 18px 2px;border-radius:12px 12px 5px 5px;background:' + hex(c.shirt) + ';border:4px solid ' + hex(c.vest) + '"></div>' +
+      '<div style="font-family:Oswald,sans-serif;font-size:21px;letter-spacing:.1em">' + c.name + '</div>' +
+      '<div style="color:#B7B5AC;font-size:14px">' + c.desc + ' · ' + (oCharIdx + 1) + '/' + chars.length + '</div>';
+    /* sincroniza o carrossel do menu solo */
+    B.selTeam = team; B.selChar = c.id;
+    document.querySelectorAll('.teamBtn').forEach(function (b) {
+      b.classList.toggle('sel', b.getAttribute('data-team') === team);
+    });
+    B.renderCharGrid();
   }
+  $('oCharPrev').addEventListener('click', function () { oCharIdx--; fillChars(); });
+  $('oCharNext').addEventListener('click', function () { oCharIdx++; fillChars(); });
+  window.__tahaddiOnlineCharSync = function (team, charId) {
+    if ($('oTeam').value !== team) $('oTeam').value = team;
+    var chars = B.CHARACTERS.filter(function (c) { return c.team === team; });
+    var i = chars.findIndex(function (c) { return c.id === charId; });
+    if (i >= 0) { oCharIdx = i; fillChars(); }
+  };
   $('oTeam').addEventListener('change', fillChars);
   fillChars();
   try {
@@ -219,6 +251,9 @@
     }
     $('teamIns').innerHTML = rows('insurgentes');
     $('teamMil').innerHTML = rows('militares');
+    var me0 = myPlayer();
+    if (me0 && $('lCharStage')) $('lCharStage').textContent =
+      '‹ ' + B.charById(me0.char).name + ' · ' + me0.team.toUpperCase() + ' ›';
     var taken = room.players.filter(function (p) { return p.id !== myId; }).map(function (p) { return p.char; });
     var me = myPlayer();
     $('charPick').innerHTML = B.CHARACTERS.map(function (c) {
@@ -233,6 +268,120 @@
       });
     });
   }
+
+  function cycleLobbyChar(dir) {
+    var me = myPlayer(); if (!me || !room) return;
+    var all = B.CHARACTERS;
+    var taken = room.players.filter(function (p) { return p.id !== myId; }).map(function (p) { return p.char; });
+    var idx = all.findIndex(function (c) { return c.id === me.char; });
+    for (var step = 1; step <= all.length; step++) {
+      var cand = all[((idx + dir * step) % all.length + all.length) % all.length];
+      if (taken.indexOf(cand.id) < 0) {
+        send({ type: 'setChar', team: cand.team, char: cand.id });
+        return;
+      }
+    }
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.id === 'lCharPrev') cycleLobbyChar(-1);
+    if (e.target && e.target.id === 'lCharNext') cycleLobbyChar(1);
+  });
+
+  /* ---------------- Voz da equipe (segurar K) ---------------- */
+  var voice = { stream: null, ctx: null, proc: null, src: null, talking: false, playAt: 0, denied: false };
+  function voiceHud(text, on) { if (window.__voiceHud) window.__voiceHud(text, on); }
+  function b64encode(buf) {
+    var bytes = new Uint8Array(buf), bin = '';
+    for (var i = 0; i < bytes.length; i += 8192)
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return btoa(bin);
+  }
+  function b64decode(str) {
+    var bin = atob(str), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+  function playVoiceChunk(b64, sampleRate, fromName) {
+    try {
+      if (!voice.ctx) voice.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (voice.ctx.state === 'suspended') voice.ctx.resume();
+      var pcm = new Int16Array(b64decode(b64));
+      var buf = voice.ctx.createBuffer(1, pcm.length, sampleRate || 16000);
+      var ch = buf.getChannelData(0);
+      for (var i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+      var src = voice.ctx.createBufferSource(); src.buffer = buf;
+      var gain = voice.ctx.createGain(); gain.gain.value = 0.95;
+      src.connect(gain); gain.connect(voice.ctx.destination);
+      var now = voice.ctx.currentTime;
+      voice.playAt = Math.max(now + 0.03, voice.playAt || 0);
+      src.start(voice.playAt);
+      voice.playAt += buf.duration;
+      voiceHud('🔊 ' + (fromName || 'EQUIPE') + ' FALANDO', true);
+      clearTimeout(voice.hideTimer);
+      voice.hideTimer = setTimeout(function () { if (!voice.talking) voiceHud('', false); }, 900);
+    } catch (e) { /* áudio não suportado */ }
+  }
+  function startTalking() {
+    if (voice.talking || voice.denied) return;
+    if (!inMatch || !ws || ws.readyState !== 1) {
+      B.showToast('MICROFONE: ENTRE NUMA SALA ONLINE E SEGURE K PARA FALAR COM A EQUIPE');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      B.showToast('MICROFONE NÃO SUPORTADO NESTE NAVEGADOR');
+      return;
+    }
+    voice.talking = true;
+    var begin = function (stream) {
+      if (!voice.talking) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      voice.stream = stream;
+      if (!voice.ctx) voice.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (voice.ctx.state === 'suspended') voice.ctx.resume();
+      voice.src = voice.ctx.createMediaStreamSource(stream);
+      voice.proc = voice.ctx.createScriptProcessor(4096, 1, 1);
+      var targetRate = 16000;
+      voice.proc.onaudioprocess = function (e) {
+        if (!voice.talking) return;
+        var input = e.inputBuffer.getChannelData(0);
+        var ratio = voice.ctx.sampleRate / targetRate;
+        var outLen = Math.floor(input.length / ratio);
+        var pcm = new Int16Array(outLen);
+        for (var i = 0; i < outLen; i++) {
+          var v = input[Math.floor(i * ratio)];
+          pcm[i] = Math.max(-32768, Math.min(32767, v * 32767));
+        }
+        send({ type: 'voice', sampleRate: targetRate, data: b64encode(pcm.buffer) });
+      };
+      voice.src.connect(voice.proc);
+      voice.proc.connect(voice.ctx.destination);
+      voiceHud('🎙 FALANDO COM A EQUIPE (SOLTE O K PARA PARAR)', true);
+      if (B.SFX.voiceOn) B.SFX.voiceOn();
+    };
+    if (voice.stream) begin(voice.stream);
+    else navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+      .then(begin)
+      .catch(function () {
+        voice.talking = false; voice.denied = true;
+        B.showToast('PERMISSÃO DO MICROFONE NEGADA — LIBERE NAS CONFIGURAÇÕES DO NAVEGADOR');
+        voiceHud('', false);
+      });
+  }
+  function stopTalking() {
+    if (!voice.talking) return;
+    voice.talking = false;
+    if (voice.proc) { try { voice.proc.disconnect(); } catch (e) {} voice.proc = null; }
+    if (voice.src) { try { voice.src.disconnect(); } catch (e) {} voice.src = null; }
+    if (voice.stream) { voice.stream.getTracks().forEach(function (t) { t.stop(); }); voice.stream = null; }
+    voiceHud('', false);
+    if (B.SFX.voiceOff) B.SFX.voiceOff();
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.code === 'KeyK' && !e.repeat) startTalking();
+  });
+  document.addEventListener('keyup', function (e) {
+    if (e.code === 'KeyK') stopTalking();
+  });
+  window.addEventListener('blur', stopTalking);
 
   /* ---------------- Partida ---------------- */
   function humanChars() {
@@ -407,6 +556,10 @@
         applyingRemoteGrenade = false;
         break;
       }
+      case 'voice': {
+        if (inMatch && msg.data) playVoiceChunk(msg.data, msg.sampleRate, msg.fromName);
+        break;
+      }
       case 'death': {
         if (!inMatch) break;
         var victim = B.fighterByChar(msg.victimChar);
@@ -494,7 +647,9 @@
       f.fireFlash = Math.max(0, f.fireFlash - dt);
       if (f.fireFlash <= 0) f.model.flash.material.opacity = 0;
       f.tag.sprite.position.set(f.pos.x, f.pos.y + 2.25 - f.crouchT * 0.4, f.pos.z);
-      f.tag.sprite.visible = f.team === B.selTeam && B.phase !== 'menu';
+      var distP = f.pos.distanceTo(B.player.pos);
+      f.tag.sprite.visible = B.phase !== 'menu' && f.alive &&
+        (f.team === B.selTeam ? distP < 80 : distP < 55);
       return true;
     },
     damageFighter: function (f, dmg, opts) {

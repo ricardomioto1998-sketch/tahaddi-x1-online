@@ -1,14 +1,17 @@
 /* TAHADDI Online — camada multiplayer sobre o jogo base.
-   Salas por código, lobby, sincronização de jogadores/bots, dano e fases
-   coordenadas pelo servidor (server.js). */
+   Salas abertas públicas (lista em tempo real) + salas por código
+   (abertas ou privadas), tamanhos X1/4x4/5x5/6x6, lobby, sincronização
+   de jogadores/bots, dano e fases coordenadas pelo servidor (server.js). */
 (function () {
   'use strict';
   var B = window.__tahaddiBridge;
   if (!B) return;
 
   var ws = null;
+  var connectCbs = [];
   var myId = null;
   var room = null;          // estado do lobby vindo do servidor
+  var openRooms = [];       // lista de salas abertas vinda do servidor
   var inMatch = false;
   var isHost = false;
   var serverPhase = 'lobby';
@@ -54,6 +57,13 @@
     '.charPick button{padding:7px 10px;border-radius:7px;border:1px solid #4a4438;background:#1b1c20;color:#f2ead8;cursor:pointer;font-family:inherit;font-weight:700}',
     '.charPick button.sel{background:#C99A50;color:#101113}',
     '.charPick button:disabled{opacity:.35;cursor:not-allowed}',
+    '#oRoomList{display:flex;flex-direction:column;gap:7px;max-height:300px;overflow:auto;margin-top:4px}',
+    '.roomRow{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid #4a4438;border-radius:10px;background:rgba(255,255,255,.045)}',
+    '.roomRow .rMain{flex:1;min-width:0}.roomRow .rName{font-family:Oswald,sans-serif;font-size:18px;letter-spacing:.05em;color:#f0cd8a}',
+    '.roomRow .rMeta{color:#B7B5AC;font-size:14px;line-height:1.25}',
+    '.roomRow .rJoin{flex:0 0 auto;padding:10px 16px;border:0;border-radius:8px;background:#C99A50;color:#101113;',
+    'font-family:Oswald,sans-serif;font-size:16px;letter-spacing:.06em;cursor:pointer}',
+    '.roomRow .rJoin:disabled{opacity:.4;cursor:not-allowed;background:#232428;color:#B7B5AC;border:1px solid #4a4438}',
     '#onlineHud{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:40;background:rgba(16,17,19,.75);',
     'border:1px solid rgba(201,154,80,.6);color:#f0cd8a;border-radius:999px;padding:3px 14px;font-family:Oswald,sans-serif;',
     'letter-spacing:.12em;font-size:13px;pointer-events:none;display:none}'
@@ -67,7 +77,7 @@
     '<button type="button" id="oClose" aria-label="Fechar e voltar ao menu" title="Fechar">×</button>' +
     '<div class="onlineBrand"><img src="tahaddi-logo.png" alt="TAHADDI"></div>' +
     '<div class="onlineTitle">MODO ONLINE</div>' +
-    '<div class="sub">Crie uma sala e mande o código para os amigos, ou entre com um código.</div>' +
+    '<div class="sub">Entre direto numa sala aberta, crie a sua (aberta ou privada) e mande o código, ou entre com um código.</div>' +
     '<div id="onlineHome">' +
       '<label>SEU NOME</label><input id="oName" maxlength="18" placeholder="Ex.: Ricardo">' +
       '<div class="oRow"><div><label>TIME</label><select id="oTeam">' +
@@ -77,11 +87,19 @@
         '<div id="oCharStage" style="flex:1;text-align:center;border:1px solid rgba(201,154,80,.55);border-radius:10px;padding:8px 4px"></div>' +
         '<button type="button" id="oCharNext" style="flex:0 0 44px;font-size:24px;border-radius:8px;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;cursor:pointer">›</button></div>' +
         '<input type="hidden" id="oChar"></div></div>' +
+      '<label>SALAS ABERTAS — ENTRE DIRETO</label>' +
+      '<div id="oRoomList"><div class="sub">Carregando salas abertas…</div></div>' +
       '<div class="oRow"><div><label>MODO DA SALA</label><select id="oMode">' +
-        '<option value="bots">Multiplayer com bots (completa 5v5)</option>' +
+        '<option value="bots">Multiplayer com bots (completa o tamanho)</option>' +
         '<option value="amigos">Só amigos (sem bots)</option></select></div>' +
       '<div><label>MAPA</label><select id="oMap">' +
         '<option value="alhajar">AL-HAJAR</option><option value="dubai">DUBAI</option><option value="qatar">QATAR</option></select></div></div>' +
+      '<div class="oRow"><div><label>TAMANHO DA SALA</label><select id="oSize">' +
+        '<option value="1">X1 (1x1)</option><option value="4">4x4</option>' +
+        '<option value="5" selected>5x5</option><option value="6">6x6</option></select></div>' +
+      '<div><label>VISIBILIDADE</label><select id="oVisibility">' +
+        '<option value="public" selected>Aberta (aparece na lista)</option>' +
+        '<option value="private">Privada (só com o código)</option></select></div></div>' +
       '<label>DIFICULDADE DOS BOTS</label><select id="oDiff">' +
         '<option value="facil">Fácil</option><option value="normal" selected>Normal</option>' +
         '<option value="dificil">Difícil</option><option value="lenda">Lenda</option></select>' +
@@ -109,8 +127,11 @@
           '<option value="bots">Multiplayer com bots</option><option value="amigos">Só amigos (sem bots)</option></select></div>' +
         '<div><label>MAPA</label><select id="lMap"><option value="alhajar">AL-HAJAR</option>' +
           '<option value="dubai">DUBAI</option><option value="qatar">QATAR</option></select></div></div>' +
-        '<label>DIFICULDADE DOS BOTS</label><select id="lDiff"><option value="facil">Fácil</option>' +
-          '<option value="normal">Normal</option><option value="dificil">Difícil</option><option value="lenda">Lenda</option></select>' +
+        '<div class="oRow"><div><label>TAMANHO DA SALA</label><select id="lSize">' +
+          '<option value="1">X1 (1x1)</option><option value="4">4x4</option>' +
+          '<option value="5">5x5</option><option value="6">6x6</option></select></div>' +
+        '<div><label>DIFICULDADE DOS BOTS</label><select id="lDiff"><option value="facil">Fácil</option>' +
+          '<option value="normal">Normal</option><option value="dificil">Difícil</option><option value="lenda">Lenda</option></select></div></div>' +
         '<button class="oBtn" id="oStart">COMEÇAR A PARTIDA</button>' +
       '</div>' +
       '<div id="waitHost" class="sub" style="text-align:center;margin-top:12px">Esperando o dono da sala começar…</div>' +
@@ -166,9 +187,15 @@
   /* ---------------- Conexão ---------------- */
   function connect(cb) {
     if (ws && ws.readyState === 1) { cb(); return; }
+    if (ws && ws.readyState === 0) { connectCbs.push(cb); return; }
+    connectCbs.push(cb);
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     ws = new WebSocket(proto + location.host);
-    ws.onopen = function () { err(''); cb(); };
+    ws.onopen = function () {
+      err('');
+      var cbs = connectCbs; connectCbs = [];
+      cbs.forEach(function (fn) { fn(); });
+    };
     ws.onmessage = function (ev) {
       var msg;
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
@@ -188,25 +215,62 @@
     return room.players.filter(function (p) { return p.id === myId; })[0] || null;
   }
 
+  function sizeLabel(size) { return size === 1 ? 'X1 (1x1)' : size + 'x' + size; }
+  function mapLabel(map) { return map === 'alhajar' ? 'AL-HAJAR' : String(map || '').toUpperCase(); }
+  function esc(t) { return String(t || '').replace(/</g, '&lt;'); }
+  function charName(id) {
+    var c = B.charById ? B.charById(id) : null;
+    return c ? c.name : String(id || '').toUpperCase();
+  }
+  function renderRoomList() {
+    var box = $('oRoomList');
+    if (!box) return;
+    if (!openRooms.length) {
+      box.innerHTML = '<div class="sub">Nenhuma sala aberta agora — crie uma aberta abaixo.</div>';
+      return;
+    }
+    var phaseLabel = { lobby: 'ESPERANDO JOGADORES', buy: 'COMPRANDO', live: 'EM PARTIDA', over: 'FIM DE RODADA' };
+    box.innerHTML = openRooms.map(function (r) {
+      var full = r.vacancies <= 0;
+      var inMatchRoom = r.phase !== 'lobby';
+      var btn = full ? 'CHEIA' : (inMatchRoom ? 'EM PARTIDA' : 'ENTRAR');
+      return '<div class="roomRow"><div class="rMain">' +
+        '<div class="rName">' + esc(r.name) + '</div>' +
+        '<div class="rMeta">' + r.players + '/' + r.maxPlayers + ' jogadores · ' +
+          (r.sizeLabel || sizeLabel(r.size)) + ' · ' +
+          (r.mode === 'amigos' ? 'Só amigos (sem bots)' : 'Com bots') + ' · Mapa ' + mapLabel(r.map) +
+          '<br>' + (phaseLabel[r.phase] || r.phase) + ' · ' +
+          (full ? 'sem vagas' : r.vacancies + (r.vacancies === 1 ? ' vaga' : ' vagas')) +
+          ' (Insurgentes ' + r.teamCounts.insurgentes + '/' + r.size +
+          ' · Militares ' + r.teamCounts.militares + '/' + r.size + ')</div></div>' +
+        '<button type="button" class="rJoin" data-code="' + esc(r.code) + '"' +
+          (full || inMatchRoom ? ' disabled' : '') + '>' + btn + '</button></div>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.rJoin'), function (btnEl) {
+      btnEl.addEventListener('click', function () { joinRoomByCode(btnEl.getAttribute('data-code')); });
+    });
+  }
+  function joinRoomByCode(code) {
+    try { localStorage.setItem('tahaddi-name', $('oName').value); } catch (e) {}
+    connect(function () {
+      send({
+        type: 'join', code: String(code || '').toUpperCase(), name: $('oName').value,
+        team: $('oTeam').value, char: $('oChar').value
+      });
+    });
+  }
   $('oCreate').addEventListener('click', function () {
     try { localStorage.setItem('tahaddi-name', $('oName').value); } catch (e) {}
     connect(function () {
       send({
         type: 'create', name: $('oName').value, team: $('oTeam').value,
         char: $('oChar').value, mode: $('oMode').value, map: $('oMap').value,
-        difficulty: $('oDiff').value
+        difficulty: $('oDiff').value, size: parseInt($('oSize').value, 10),
+        visibility: $('oVisibility').value
       });
     });
   });
-  $('oJoin').addEventListener('click', function () {
-    try { localStorage.setItem('tahaddi-name', $('oName').value); } catch (e) {}
-    connect(function () {
-      send({
-        type: 'join', code: $('oCode').value.toUpperCase(), name: $('oName').value,
-        team: $('oTeam').value, char: $('oChar').value
-      });
-    });
-  });
+  $('oJoin').addEventListener('click', function () { joinRoomByCode($('oCode').value); });
   function openOnlinePanel() {
     /* sincroniza com as escolhas da tela principal (mapa/time/personagem) */
     try {
@@ -215,6 +279,8 @@
     } catch (e) {}
     ui.style.display = 'flex';
     err('');
+    /* conecta já ao abrir para receber (e manter atualizada) a lista de salas abertas */
+    connect(function () { send({ type: 'listRooms' }); });
   }
   function closeOnlinePanel() { ui.style.display = 'none'; }
   window.__tahaddiOpenOnline = openOnlinePanel;
@@ -235,6 +301,7 @@
     $('onlineLobby').style.display = 'none';
     $('onlineHome').style.display = 'block';
     hud.style.display = 'none';
+    connect(function () { send({ type: 'listRooms' }); });
   });
   $('oCopy').addEventListener('click', function () {
     if (!room) return;
@@ -244,9 +311,12 @@
     setTimeout(function () { $('oCopy').textContent = 'COPIAR LINK COM O CÓDIGO'; }, 3000);
   });
   $('oStart').addEventListener('click', function () { send({ type: 'start' }); });
-  ['lMode', 'lMap', 'lDiff'].forEach(function (id) {
+  ['lMode', 'lMap', 'lDiff', 'lSize'].forEach(function (id) {
     $(id).addEventListener('change', function () {
-      send({ type: 'lobbyUpdate', mode: $('lMode').value, map: $('lMap').value, difficulty: $('lDiff').value });
+      send({
+        type: 'lobbyUpdate', mode: $('lMode').value, map: $('lMap').value,
+        difficulty: $('lDiff').value, size: parseInt($('lSize').value, 10)
+      });
     });
   });
 
@@ -258,22 +328,44 @@
     isHost = room.hostId === myId;
     $('hostControls').style.display = isHost ? 'block' : 'none';
     $('waitHost').style.display = isHost ? 'none' : 'block';
+    var size = room.size || 5;
     $('lMode').value = room.mode; $('lMap').value = room.map; $('lDiff').value = room.difficulty;
+    if ($('lSize')) $('lSize').value = String(size);
+    var vacancies = Math.max(0, size * 2 - room.players.length);
     $('lobbyInfo').textContent =
-      (room.mode === 'amigos' ? 'Só amigos — sem bots' : 'Com bots completando 5v5') +
-      ' · Mapa ' + room.map.toUpperCase() + ' · ' + room.players.length + ' jogador(es)';
+      (room.name ? room.name + ' · ' : '') + sizeLabel(size) + ' · ' +
+      (room.mode === 'amigos' ? 'Só amigos — sem bots' : 'Com bots completando ' + sizeLabel(size)) +
+      ' · Mapa ' + mapLabel(room.map) + ' · ' + room.players.length + '/' + (size * 2) +
+      ' jogadores · ' + vacancies + (vacancies === 1 ? ' vaga' : ' vagas') +
+      ' · ' + (room.visibility === 'public' ? 'sala aberta' : 'sala privada');
+    function botCharIds(team) {
+      if (room.mode !== 'bots') return [];
+      if (Array.isArray(room.bots)) {
+        return room.bots.filter(function (id) {
+          var c = B.CHARACTERS.filter(function (x) { return x.id === id; })[0];
+          return c && c.team === team;
+        });
+      }
+      var humansTeam = room.players.filter(function (p) { return p.team === team; }).length;
+      var taken = room.players.map(function (p) { return p.char; });
+      return B.CHARACTERS.filter(function (c) { return c.team === team && taken.indexOf(c.id) < 0; })
+        .slice(0, Math.max(0, size - humansTeam)).map(function (c) { return c.id; });
+    }
     function rows(team) {
-      var html = room.players.filter(function (p) { return p.team === team; }).map(function (p) {
+      var humans = room.players.filter(function (p) { return p.team === team; });
+      var html = humans.map(function (p) {
         return '<div class="pRow' + (p.id === myId ? ' me' : '') + '"><span>' +
           p.name.replace(/</g, '&lt;') + (p.host ? ' 👑' : '') + '</span><span class="tag">' +
-          B.charById(p.char).name + '</span></div>';
+          charName(p.char) + '</span></div>';
       }).join('');
-      if (room.mode === 'bots') {
-        var taken = room.players.map(function (p) { return p.char; });
-        html += B.CHARACTERS.filter(function (c) { return c.team === team && taken.indexOf(c.id) < 0; })
-          .map(function (c) {
-            return '<div class="pRow"><span>BOT</span><span class="tag">' + c.name + '</span></div>';
-          }).join('');
+      var bots = botCharIds(team);
+      html += bots.map(function (id) {
+        return '<div class="pRow"><span>BOT</span><span class="tag">' + charName(id) + '</span></div>';
+      }).join('');
+      var openSlots = Math.max(0, size - humans.length - bots.length);
+      for (var i = 0; i < openSlots; i++) {
+        html += '<div class="pRow"><span style="color:#B7B5AC">VAGA ABERTA</span><span class="tag">' +
+          humans.length + '/' + size + '</span></div>';
       }
       return html || '<div class="pRow"><span>—</span></div>';
     }
@@ -281,7 +373,7 @@
     $('teamMil').innerHTML = rows('militares');
     var me0 = myPlayer();
     if (me0 && $('lCharStage')) {
-      var mc = B.charById(me0.char);
+      var mc = B.charById(me0.char) || { name: charName(me0.char) };
       $('lCharStage').innerHTML =
         '<div style="width:92px;height:138px;margin:0 auto;filter:drop-shadow(0 8px 8px rgba(0,0,0,.55))">' +
           (B.charFigureSVG ? B.charFigureSVG(mc) : '') + '</div>' +
@@ -290,7 +382,9 @@
     var taken = room.players.filter(function (p) { return p.id !== myId; }).map(function (p) { return p.char; });
     var me = myPlayer();
     $('charPick').innerHTML = B.CHARACTERS.map(function (c) {
-      var dis = taken.indexOf(c.id) >= 0;
+      var teamFull = me && c.team !== me.team &&
+        room.players.filter(function (p) { return p.team === c.team; }).length >= size;
+      var dis = taken.indexOf(c.id) >= 0 || teamFull;
       var sel = me && me.char === c.id;
       return '<button data-char="' + c.id + '" data-team="' + c.team + '"' +
         (dis ? ' disabled' : '') + (sel ? ' class="sel"' : '') + '>' + c.name + '</button>';
@@ -307,9 +401,12 @@
     var all = B.CHARACTERS;
     var taken = room.players.filter(function (p) { return p.id !== myId; }).map(function (p) { return p.char; });
     var idx = all.findIndex(function (c) { return c.id === me.char; });
+    var size = room.size || 5;
     for (var step = 1; step <= all.length; step++) {
       var cand = all[((idx + dir * step) % all.length + all.length) % all.length];
-      if (taken.indexOf(cand.id) < 0) {
+      var teamFull = cand.team !== me.team &&
+        room.players.filter(function (p) { return p.team === cand.team; }).length >= size;
+      if (taken.indexOf(cand.id) < 0 && !teamFull) {
         send({ type: 'setChar', team: cand.team, char: cand.id });
         return;
       }
@@ -420,19 +517,36 @@
   function humanChars() {
     return room ? room.players.map(function (p) { return p.char; }) : [];
   }
+  function activeBotChars() {
+    if (!room || room.mode !== 'bots') return [];
+    if (Array.isArray(room.bots)) return room.bots.slice(0, 11);
+    var size = room.size || B.teamSize || 5;
+    var taken = humanChars();
+    var out = [];
+    ['insurgentes', 'militares'].forEach(function (team) {
+      var humansTeam = room.players.filter(function (p) { return p.team === team; }).length;
+      B.CHARACTERS.filter(function (c) { return c.team === team && taken.indexOf(c.id) < 0; })
+        .slice(0, Math.max(0, size - humansTeam))
+        .forEach(function (c) { out.push(c.id); });
+    });
+    return out.slice(0, 11);
+  }
   function applyAssignments() {
     if (!inMatch || !room) return;
     var humans = humanChars();
+    var bots = activeBotChars();
     var me = myPlayer();
     B.fighters.forEach(function (f) {
       var isMe = me && f.cfg.id === me.char;
       var isHuman = humans.indexOf(f.cfg.id) >= 0;
+      var isActiveBot = bots.indexOf(f.cfg.id) >= 0;
       f.onlineAbsent = false;
       f.onlineRemote = false;
       if (isMe) return;
       if (isHuman) {
         f.onlineRemote = true;
-      } else if (room.mode === 'amigos') {
+      } else if (!isActiveBot) {
+        // fora do tamanho da sala (ou sem bot no modo só amigos): ausente
         f.onlineAbsent = true;
         f.alive = false; f.hp = 0;
         f.model.group.visible = false;
@@ -448,6 +562,8 @@
     room = room || {};
     room.mode = msg.mode; room.map = msg.map; room.difficulty = msg.difficulty;
     room.players = msg.players; room.hostId = msg.hostId; room.code = msg.code;
+    room.size = msg.size || 5; room.visibility = msg.visibility;
+    room.name = msg.name; room.bots = msg.bots;
     isHost = msg.hostId === myId;
     var me = myPlayer();
     if (!me) return;
@@ -469,7 +585,9 @@
     B.renderCharGrid();
     ui.style.display = 'none';
     hud.style.display = 'block';
-    hud.textContent = 'SALA ' + msg.code + (isHost ? ' · VOCÊ É O DONO' : '');
+    hud.textContent = (msg.name ? msg.name.toUpperCase() + ' · ' : 'SALA ' + msg.code + ' · ') +
+      sizeLabel(msg.size || 5) + (isHost ? ' · VOCÊ É O DONO' : '');
+    if (B.setTeamSize) B.setTeamSize(msg.size || 5, me.char, humanChars());
     B.startMatch();
     applyAssignments();
   }
@@ -492,6 +610,10 @@
   function handle(msg) {
     switch (msg.type) {
       case 'welcome': myId = msg.id; break;
+      case 'roomList':
+        openRooms = Array.isArray(msg.rooms) ? msg.rooms : [];
+        renderRoomList();
+        break;
       case 'joined': myId = msg.id; err(''); break;
       case 'error': err(msg.message); break;
       case 'lobby':
@@ -814,8 +936,8 @@
       send({
         type: 'bots',
         bots: B.fighters.filter(function (f) {
-          return !f.isPlayer && humans.indexOf(f.cfg.id) < 0;
-        }).map(function (f) {
+          return !f.isPlayer && !f.onlineAbsent && humans.indexOf(f.cfg.id) < 0;
+        }).slice(0, 11).map(function (f) {
           return {
             char: f.cfg.id,
             pos: { x: f.pos.x, y: f.pos.y, z: f.pos.z },

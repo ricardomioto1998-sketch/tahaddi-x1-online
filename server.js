@@ -1,6 +1,6 @@
 'use strict';
 /*
- * tahaddi X1 Online — servidor
+ * TAHADDI Online — servidor
  * Serve o jogo (public/) e sincroniza as salas por WebSocket.
  * Sem banco de dados: as salas vivem na memória (perfeito para jogar com amigos).
  */
@@ -414,6 +414,6 @@ setInterval(() => {
 }, 30000);
 
 server.listen(PORT, () => {
-  console.log(`tahaddi X1 Online rodando na porta ${PORT}`);
+  console.log(`TAHADDI Online rodando na porta ${PORT}`);
   console.log(`Abra http://localhost:${PORT} no navegador`);
 });

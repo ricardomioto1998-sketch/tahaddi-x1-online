@@ -1,4 +1,6 @@
-# tahaddi X1 Online 🎮
+# TAHADDI Online 🎮
+
+![TAHADDI](public/tahaddi-logo.png)
 
 FPS tático 5v5 estilo CS para jogar com amigos pelo navegador, com **sala por código**.
 Este pacote tem o jogo + o servidor juntos: é só hospedar e mandar o link para os amigos.
@@ -19,7 +21,7 @@ Este pacote tem o jogo + o servidor juntos: é só hospedar e mandar o link para
 
 - Mapas **AL-HAJAR** (vila de pedra), **Dubai** (marina e prédios de vidro) e **Qatar** (corniche), maiores (128×128 m), cada um com construções e texturas próprias
 - **Casas e lojas que dá para entrar** (interior mobiliado, luz acesa) e **túneis cobertos** que atravessa por dentro
-- Escolha de personagem em **carrossel** com setinhas laterais (um por vez em destaque)
+- Escolha de personagem em **carrossel** com setinhas laterais, bonequinho de **corpo inteiro** em destaque
 - **Setinha azul** acima dos aliados e **seta vermelha** acima dos inimigos, com nome e barra de vida
 - Armas com recuo, dispersão, queda de projétil, texturas de metal e detalhes (trilho, mira de três pontos, bipé)
 - Mirar com o botão direito mostra a mira (ADS com zoom; luneta na sniper)
@@ -109,4 +111,12 @@ tahaddi-x1-online-pacote/
 - **Precisa instalar algo para jogar?** Não. Só abrir o link no navegador (PC ou celular).
 - **Quantos amigos cabem?** Até 10 jogadores por sala (5 contra 5).
 - **O código da sala expira?** A sala existe enquanto tiver alguém dentro. Esvaziou, ela some.
-- **Posso jogar sozinho?** Sim: botão **JOGAR SOLO CONTRA BOTS** na tela inicial, ou crie uma sala no modo com bots e comece sozinho.
+- **Posso jogar sozinho?** Sim: botão **MODO CASUAL** na tela principal (o **MODO ONLINE** abre o painel de salas, com X para fechar e voltar), ou crie uma sala no modo com bots e comece sozinho.
+## Identidade e armas
+
+- Nome do jogo: **TAHADDI** (sem X1), com a logo do escudo dourado em `public/tahaddi-logo.png` e favicon em `public/favicon.png`.
+- Todo mundo começa **só com a faca**. Compre pistola/armas no mercado se quiser.
+- Slots por número: **1 faca · 2 pistola · 3 SMG/escopeta · 4 fuzil · 5 sniper**. Scroll do mouse e Q também alternam.
+- Faca: clique de perto, dano alto, som/animação de corte e correr mais rápido com ela na mão.
+- Pistolas diferentes: Glock automática, USP precisa, P250 equilibrada e Desert Eagle forte/lenta. Cada arma tem som próprio.
+

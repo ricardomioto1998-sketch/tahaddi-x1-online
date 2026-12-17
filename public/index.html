@@ -644,7 +644,13 @@
     <div class="brandHero"><img class="brandLogo" src="tahaddi-logo.png" alt="TAHADDI" /></div>
     <div class="slogan">Cinco contra cinco. Uma arena. <b>Apenas um time vencedor.</b></div>
 
-    <div class="secLab">1 · ESCOLHA O MAPA</div>
+    <div class="secLab">1 · ESCOLHA O MODO — CASUAL OU ONLINE</div>
+    <div class="modeRow">
+      <button id="btnPlay" class="modeBtn"><span>▶ MODO CASUAL</span><small>5 contra 5 contra bots</small></button>
+      <button id="btnOnline" class="modeBtn online" type="button"><span>🌐 MODO ONLINE — SALAS ABERTAS</span><small>Entre direto numa sala pública, crie a sua ou use um código</small></button>
+    </div>
+
+    <div class="secLab">2 · ESCOLHA O MAPA</div>
     <div class="mapCards" id="mapCards">
       <button class="mapCard sel" data-map="alhajar">
         <span class="mcTag">VILA ANTIGA</span>
@@ -666,7 +672,7 @@
       </button>
     </div>
 
-    <div class="secLab">2 · ESCOLHA SEU TIME</div>
+    <div class="secLab">3 · ESCOLHA SEU TIME</div>
     <div class="teamRow">
       <button class="teamBtn sel" data-team="insurgentes">
         <span class="tName">INSURGENTES</span>
@@ -678,7 +684,7 @@
       </button>
     </div>
 
-    <div class="secLab">3 · ESCOLHA SEU PERSONAGEM</div>
+    <div class="secLab">4 · ESCOLHA SEU PERSONAGEM</div>
     <div class="charGrid" id="charGrid"></div>
 
     <div class="secLab">DIFICULDADE DO TIME INIMIGO</div>
@@ -690,11 +696,6 @@
     </div>
     <div id="diffDesc">Inimigos usam cover, recarregam, jogam granada e avançam por rotas diferentes. Um duelo justo entre os times.</div>
 
-    <div class="secLab">4 · ESCOLHA O MODO</div>
-    <div class="modeRow">
-      <button id="btnPlay" class="modeBtn"><span>▶ MODO CASUAL</span><small>5 contra 5 contra bots</small></button>
-      <button id="btnOnline" class="modeBtn online" style="display:none"><span>🌐 MODO ONLINE</span><small>Criar sala ou entrar com código</small></button>
-    </div>
     <div class="playRow">
       <button id="btnMusic" aria-pressed="true">♪ TRILHA ÁRABE: LIGADA</button>
     </div>
@@ -6397,7 +6398,16 @@ window.__tahaddi={
 };
 })();
 </script>
-<script src="enhancements.js"></script>
-<script src="online.js"></script>
+<script src="enhancements.js?v=20261217c"></script>
+<script src="online.js?v=20261217c"></script>
+<script>
+/* Fallback: o botão online nunca some; se online.js falhar/atrasar, avisa e tenta de novo. */
+(function(){var b=document.getElementById('btnOnline');if(!b)return;b.style.display='';
+b.addEventListener('click',function(){if(window.__tahaddiOpenOnline)return;
+  b.querySelector('small').textContent='Conectando ao servidor online… toque de novo em instantes';
+  var sc=document.createElement('script');sc.src='online.js?v='+Date.now();
+  sc.onload=function(){if(window.__tahaddiOpenOnline)window.__tahaddiOpenOnline();};
+  document.body.appendChild(sc);});})();
+</script>
 </body>
 </html>

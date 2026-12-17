@@ -202,7 +202,7 @@ wss.on('connection', (ws) => {
   const player = {
     id: crypto.randomUUID(), ws, room: null, name: 'Jogador',
     team: 'insurgentes', char: 'desert', ready: false, alive: true, hp: 100,
-    lastHitAt: 0
+    lastHitAt: 0, lastVoiceAt: 0, voiceBytesWindow: 0, voiceWindowStart: 0
   };
   send(ws, { type: 'welcome', id: player.id });
 
@@ -368,6 +368,28 @@ wss.on('connection', (ws) => {
         if (!room || room.phase !== 'live') return;
         const winner = ['insurgentes', 'militares'].includes(msg.winnerTeam) ? msg.winnerTeam : null;
         endRound(room, winner, String(msg.reason || '').slice(0, 60));
+        break;
+      }
+      case 'voice': {
+        // chat de voz: só para a própria equipe, com limite de tamanho/taxa
+        if (!room || typeof msg.data !== 'string') return;
+        if (msg.data.length > 24000) return; // ~18KB de PCM por pacote
+        const now = Date.now();
+        if (now - player.voiceWindowStart > 1000) {
+          player.voiceWindowStart = now; player.voiceBytesWindow = 0;
+        }
+        player.voiceBytesWindow += msg.data.length;
+        if (player.voiceBytesWindow > 90000) return; // ~64KB/s no máximo
+        const sampleRate = [8000, 16000, 22050, 44100, 48000].includes(msg.sampleRate)
+          ? msg.sampleRate : 16000;
+        for (const p of room.players.values()) {
+          if (p.id !== player.id && p.team === player.team) {
+            send(p.ws, {
+              type: 'voice', data: msg.data, sampleRate,
+              fromId: player.id, fromChar: player.char, fromName: player.name
+            });
+          }
+        }
         break;
       }
       case 'leave': {

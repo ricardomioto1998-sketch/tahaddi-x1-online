@@ -17,7 +17,15 @@ Este pacote tem o jogo + o servidor juntos: é só hospedar e mandar o link para
 
 ### O jogo
 
-- Mapas **AL-HAJAR**, **Dubai** e **Qatar**
+- Mapas **AL-HAJAR** (vila de pedra), **Dubai** (marina e prédios de vidro) e **Qatar** (corniche), maiores (128×128 m), cada um com construções e texturas próprias
+- **Casas e lojas que dá para entrar** (interior mobiliado, luz acesa) e **túneis cobertos** que atravessa por dentro
+- Escolha de personagem em **carrossel** com setinhas laterais (um por vez em destaque)
+- **Setinha azul** acima dos aliados e **seta vermelha** acima dos inimigos, com nome e barra de vida
+- Armas com recuo, dispersão, queda de projétil, texturas de metal e detalhes (trilho, mira de três pontos, bipé)
+- Mirar com o botão direito mostra a mira (ADS com zoom; luneta na sniper)
+- **Mira configurável** nas configurações: ponto, bolinha ou cruz; branca, azul, vermelha ou verde (salva a preferência)
+- Mais sons: tiros por arma, recarga, passos, impacto, cápsula, ricochete, granadas, hitmarker e rodada
+- **Microfone da equipe:** segure a tecla **K** para falar só com o seu time (pede permissão do microfone; mudo por padrão)
 - 10 personagens: Insurgentes (Desert, Shadow, Nomad, Viper, Scorpion) x Militares (Falcon, Valkyrie, Ghost, Rhino, Sniper)
 - Compra de **15 segundos** com **$800** no início e economia por rodada (vitória, derrota e eliminação pagam)
 - Mercado na tecla **B**, em abas: Pistolas | SMG/Fuzis | Snipers | Equipamentos

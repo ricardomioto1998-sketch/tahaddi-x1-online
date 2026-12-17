@@ -88,7 +88,8 @@
         '<button type="button" id="oCharNext" style="flex:0 0 44px;font-size:24px;border-radius:8px;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;cursor:pointer">›</button></div>' +
         '<input type="hidden" id="oChar"></div></div>' +
       '<label>SALAS ABERTAS — ENTRE DIRETO</label>' +
-      '<div id="oRoomList"><div class="sub">Carregando salas abertas…</div></div>' +
+      '<div id="oConnStatus" class="sub">Conectando ao servidor…</div>' +
+      '<div id="oRoomList">' + [1,2,3,4,5,6].map(function(n){return '<div class="roomRow"><div class="rMain"><div class="rName">Sala '+n+'</div><div class="rMeta">Carregando jogadores…</div></div><button type="button" class="rJoin" disabled>ENTRAR</button></div>';}).join('') + '</div>' +
       '<div class="oRow"><div><label>MODO DA SALA</label><select id="oMode">' +
         '<option value="bots">Multiplayer com bots (completa o tamanho)</option>' +
         '<option value="amigos">Só amigos (sem bots)</option></select></div>' +
@@ -290,6 +291,11 @@
     btnOnline.style.display = '';
     btnOnline.addEventListener('click', openOnlinePanel);
   }
+  /* conecta já ao carregar a página: lista de salas pronta ao abrir o painel */
+  connect(function () {
+    var st = $('oConnStatus'); if (st) st.textContent = 'Conectado — salas abertas em tempo real:';
+    send({ type: 'listRooms' });
+  });
   $('oClose').addEventListener('click', closeOnlinePanel);
   document.addEventListener('keydown', function (e) {
     if (e.code === 'Escape' && ui.style.display !== 'none' && !inMatch) closeOnlinePanel();
@@ -612,6 +618,7 @@
       case 'welcome': myId = msg.id; break;
       case 'roomList':
         openRooms = Array.isArray(msg.rooms) ? msg.rooms : [];
+        var st2 = $('oConnStatus'); if (st2) st2.textContent = 'Conectado — salas abertas em tempo real:';
         renderRoomList();
         break;
       case 'joined': myId = msg.id; err(''); break;

@@ -1,4 +1,4 @@
-/* tahaddi X1 — melhorias: armas mais detalhadas, sons de rodada,
+/* TAHADDI — melhorias: armas mais detalhadas, sons de rodada,
    indicador de microfone. Carregado antes de online.js. */
 (function () {
   'use strict';
@@ -73,6 +73,10 @@
       add(new THREE.CylinderGeometry(0.026, 0.026, 0.05, 12), dark, 0, 0.16, -0.08);
       add(new THREE.CylinderGeometry(0.026, 0.026, 0.05, 12), dark, 0.055, 0.115, -0.08, 0, Math.PI / 2);
       for (var n = 0; n < 3; n++) add(new THREE.BoxGeometry(0.075, 0.012, 0.02), dark, 0, 0.02, -1.02 - n * 0.035);
+    } else if (idx === 5) { /* faca: fio dourado e serrilha */
+      var gold = new THREE.MeshStandardMaterial({ color: 0xC99A50, roughness: 0.3, metalness: 0.9, map: metalTex });
+      add(new THREE.BoxGeometry(0.016, 0.012, 0.34), gold, 0, 0.078, -0.36);
+      for (var q = 0; q < 5; q++) add(new THREE.BoxGeometry(0.018, 0.02, 0.018), dark, 0, -0.012, -0.2 - q * 0.045);
     }
   }
   if (B.weaponGroups) B.weaponGroups.forEach(detailWeapon);

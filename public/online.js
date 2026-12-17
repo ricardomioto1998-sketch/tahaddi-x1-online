@@ -1,4 +1,4 @@
-/* tahaddi X1 Online — camada multiplayer sobre o jogo base.
+/* TAHADDI Online — camada multiplayer sobre o jogo base.
    Salas por código, lobby, sincronização de jogadores/bots, dano e fases
    coordenadas pelo servidor (server.js). */
 (function () {
@@ -22,12 +22,15 @@
   /* ---------------- UI ---------------- */
   var css = document.createElement('style');
   css.textContent = [
-    '#onlineUI{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;',
-    'background:radial-gradient(120% 120% at 50% 20%,rgba(16,17,19,.72),rgba(8,8,10,.94));padding:14px;overflow:auto}',
-    '#onlineCard{width:min(680px,100%);background:rgba(16,17,19,.92);border:1px solid #C99A50;border-radius:14px;',
+    '#onlineUI{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;',
+    'background:radial-gradient(120% 120% at 50% 20%,rgba(38,55,70,.78),rgba(8,8,10,.96));padding:14px;overflow:auto}',
+    '#onlineCard{position:relative;width:min(680px,100%);background:linear-gradient(180deg,rgba(38,55,70,.96),rgba(13,14,16,.97));border:1px solid #C99A50;border-radius:14px;',
     'padding:20px 20px 16px;color:#f2ead8;font-family:Rajdhani,"Segoe UI",system-ui,sans-serif;box-shadow:0 18px 60px rgba(0,0,0,.6)}',
     '#onlineCard h1{margin:0;font-family:Oswald,sans-serif;letter-spacing:.06em;font-size:30px}',
     '#onlineCard h1 em{color:#C99A50;font-style:normal}',
+    '.onlineBrand{display:flex;justify-content:center;margin:-4px 42px 2px}',
+    '.onlineBrand img{width:min(300px,72vw);max-height:190px;object-fit:contain;filter:drop-shadow(0 12px 20px rgba(0,0,0,.65))}',
+    '#onlineCard .onlineTitle{text-align:center;font-family:Oswald,sans-serif;letter-spacing:.24em;color:#f0cd8a;font-size:15px;margin:0 0 4px}',
     '#onlineCard .sub{color:#B7B5AC;margin:2px 0 14px;font-size:16px}',
     '#onlineCard label{display:block;font-size:13px;letter-spacing:.12em;color:#C99A50;margin:10px 0 4px;font-weight:700}',
     '#onlineCard input,#onlineCard select{width:100%;padding:10px 12px;border-radius:8px;border:1px solid #4a4438;',
@@ -38,6 +41,8 @@
     'font-family:Oswald,sans-serif;font-size:18px;letter-spacing:.08em;cursor:pointer}',
     '.oBtn.sec{background:#232428;color:#f2ead8;border:1px solid #4a4438}',
     '.oBtn:disabled{opacity:.45;cursor:not-allowed}',
+    '#oClose{position:absolute;top:10px;right:12px;width:42px;height:42px;border-radius:50%;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;font-size:24px;line-height:1;cursor:pointer;z-index:2}',
+    '#oClose:hover{background:rgba(201,154,80,.4);color:#fff}',
     '#onlineErr{color:#ff9a9e;min-height:20px;margin-top:8px;font-weight:600}',
     '#roomCode{font-family:Oswald,sans-serif;font-size:40px;letter-spacing:.28em;color:#f0cd8a;text-align:center;margin:4px 0}',
     '.teamCols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}',
@@ -59,7 +64,9 @@
   ui.id = 'onlineUI';
   ui.innerHTML =
     '<div id="onlineCard">' +
-    '<h1>X1 <em>tahaddi</em> ONLINE</h1>' +
+    '<button type="button" id="oClose" aria-label="Fechar e voltar ao menu" title="Fechar">×</button>' +
+    '<div class="onlineBrand"><img src="tahaddi-logo.png" alt="TAHADDI"></div>' +
+    '<div class="onlineTitle">MODO ONLINE</div>' +
     '<div class="sub">Crie uma sala e mande o código para os amigos, ou entre com um código.</div>' +
     '<div id="onlineHome">' +
       '<label>SEU NOME</label><input id="oName" maxlength="18" placeholder="Ex.: Ricardo">' +
@@ -82,7 +89,7 @@
       '<label style="margin-top:18px">JÁ TEM UM CÓDIGO?</label>' +
       '<div class="oRow"><input id="oCode" maxlength="6" placeholder="CÓDIGO" style="text-transform:uppercase;letter-spacing:.3em;text-align:center">' +
       '<button class="oBtn sec" id="oJoin" style="margin-top:0">ENTRAR NA SALA</button></div>' +
-      '<button class="oBtn sec" id="oSolo">JOGAR SOLO CONTRA BOTS</button>' +
+      '<button class="oBtn sec" id="oSolo">◀ VOLTAR AO MODO CASUAL</button>' +
     '</div>' +
     '<div id="onlineLobby" style="display:none">' +
       '<div class="sub" style="text-align:center;margin-bottom:0">CÓDIGO DA SALA — MANDE PARA OS AMIGOS</div>' +
@@ -128,8 +135,8 @@
     var c = chars[oCharIdx];
     $('oChar').value = c.id;
     $('oCharStage').innerHTML =
-      '<div style="width:46px;height:46px;border-radius:50%;margin:0 auto;background:' + hex(c.skin) + ';border:3px solid ' + hex(c.mask) + '"></div>' +
-      '<div style="height:26px;margin:-8px 18px 2px;border-radius:12px 12px 5px 5px;background:' + hex(c.shirt) + ';border:4px solid ' + hex(c.vest) + '"></div>' +
+      '<div style="width:118px;height:178px;margin:0 auto;filter:drop-shadow(0 10px 10px rgba(0,0,0,.55))">' +
+        (B.charFigureSVG ? B.charFigureSVG(c) : '') + '</div>' +
       '<div style="font-family:Oswald,sans-serif;font-size:21px;letter-spacing:.1em">' + c.name + '</div>' +
       '<div style="color:#B7B5AC;font-size:14px">' + c.desc + ' · ' + (oCharIdx + 1) + '/' + chars.length + '</div>';
     /* sincroniza o carrossel do menu solo */
@@ -153,7 +160,7 @@
     var saved = localStorage.getItem('tahaddi-name');
     if (saved) $('oName').value = saved;
     var codeParam = new URLSearchParams(location.search).get('sala');
-    if (codeParam) $('oCode').value = codeParam.toUpperCase().slice(0, 6);
+    if (codeParam) { $('oCode').value = codeParam.toUpperCase().slice(0, 6); setTimeout(function(){ if (B.showToast) B.showToast('CÓDIGO DA SALA RECEBIDO — CLIQUE EM MODO ONLINE PARA ENTRAR'); }, 600); }
   } catch (e) { /* sem localStorage */ }
 
   /* ---------------- Conexão ---------------- */
@@ -200,7 +207,28 @@
       });
     });
   });
-  $('oSolo').addEventListener('click', function () { ui.style.display = 'none'; });
+  function openOnlinePanel() {
+    /* sincroniza com as escolhas da tela principal (mapa/time/personagem) */
+    try {
+      if (B.selMap) $('oMap').value = B.selMap;
+      if (B.selTeam && B.selChar) window.__tahaddiOnlineCharSync(B.selTeam, B.selChar);
+    } catch (e) {}
+    ui.style.display = 'flex';
+    err('');
+  }
+  function closeOnlinePanel() { ui.style.display = 'none'; }
+  window.__tahaddiOpenOnline = openOnlinePanel;
+  window.__tahaddiCloseOnline = closeOnlinePanel;
+  var btnOnline = document.getElementById('btnOnline');
+  if (btnOnline) {
+    btnOnline.style.display = '';
+    btnOnline.addEventListener('click', openOnlinePanel);
+  }
+  $('oClose').addEventListener('click', closeOnlinePanel);
+  document.addEventListener('keydown', function (e) {
+    if (e.code === 'Escape' && ui.style.display !== 'none' && !inMatch) closeOnlinePanel();
+  });
+  $('oSolo').addEventListener('click', closeOnlinePanel);
   $('oLeave').addEventListener('click', function () {
     send({ type: 'leave' });
     room = null; inMatch = false;
@@ -252,8 +280,13 @@
     $('teamIns').innerHTML = rows('insurgentes');
     $('teamMil').innerHTML = rows('militares');
     var me0 = myPlayer();
-    if (me0 && $('lCharStage')) $('lCharStage').textContent =
-      '‹ ' + B.charById(me0.char).name + ' · ' + me0.team.toUpperCase() + ' ›';
+    if (me0 && $('lCharStage')) {
+      var mc = B.charById(me0.char);
+      $('lCharStage').innerHTML =
+        '<div style="width:92px;height:138px;margin:0 auto;filter:drop-shadow(0 8px 8px rgba(0,0,0,.55))">' +
+          (B.charFigureSVG ? B.charFigureSVG(mc) : '') + '</div>' +
+        '<div>' + mc.name + ' · ' + me0.team.toUpperCase() + '</div>';
+    }
     var taken = room.players.filter(function (p) { return p.id !== myId; }).map(function (p) { return p.char; });
     var me = myPlayer();
     $('charPick').innerHTML = B.CHARACTERS.map(function (c) {
@@ -535,8 +568,15 @@
       case 'shot': {
         if (!inMatch || !msg.origin || !msg.dir) break;
         var from = new THREE.Vector3(msg.origin.x, msg.origin.y, msg.origin.z);
+        var distShot = from.distanceTo(B.player.pos);
+        if (msg.weapon === 'knife') {
+          if (B.SFX.knife) B.SFX.knife();
+          break;
+        }
         var to = from.clone().add(new THREE.Vector3(msg.dir.x, msg.dir.y, msg.dir.z).multiplyScalar(60));
         B.fireTracer(from, to, 0xffd98a);
+        var tierSound = { pistol: 'usp', smg: 'mp5', shotgun: 'nova', rifle: 'ak', sniper: 'awp' };
+        if (B.SFX.enemyShot) B.SFX.enemyShot(distShot, tierSound[msg.weapon] || msg.weapon);
         var shooter = B.fighterByChar(msg.fromChar);
         if (shooter && shooter.model) {
           shooter.fireFlash = 0.06;

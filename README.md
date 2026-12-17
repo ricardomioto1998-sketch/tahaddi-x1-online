@@ -2,20 +2,39 @@
 
 ![TAHADDI](public/tahaddi-logo.png)
 
-FPS tático 5v5 estilo CS para jogar com amigos pelo navegador, com **sala por código**.
+FPS tático estilo CS para jogar com amigos pelo navegador, com **salas abertas públicas**
+e **sala por código**, nos tamanhos **X1 (1x1), 4x4, 5x5 e 6x6**.
 Este pacote tem o jogo + o servidor juntos: é só hospedar e mandar o link para os amigos.
 
 ## Como funciona para jogar
 
-1. Uma pessoa abre o link do jogo, coloca o nome e clica em **CRIAR SALA**.
-2. Aparece um **código de 6 letras** (e um botão para copiar o link já com o código).
-3. Os amigos abrem o link, colocam o nome, digitam o código e clicam em **ENTRAR NA SALA**.
-4. No lobby, cada um escolhe time e personagem. O dono da sala escolhe o modo, o mapa e clica em **COMEÇAR A PARTIDA**.
+1. Abra o link do jogo, coloque o nome e clique em **MODO ONLINE**.
+2. **Salas abertas:** a lista mostra as salas públicas do servidor (**Sala 1, Sala 2, Sala 3…**
+   e as criadas pelos jogadores), com jogadores dentro/máximo, tamanho, modo, mapa, fase e
+   vagas — atualizada em tempo real. É só clicar em **ENTRAR** numa delas.
+3. **Criar sala:** escolha modo, mapa, **tamanho** (X1, 4x4, 5x5 ou 6x6) e **visibilidade** —
+   **aberta** (aparece na lista para qualquer um entrar) ou **privada** (só quem tiver o
+   **código de 6 letras**). Há um botão para copiar o link já com o código.
+4. No lobby, cada um escolhe time e personagem. O dono da sala pode trocar modo, mapa,
+   tamanho e dificuldade (se couber os jogadores já dentro) e clica em **COMEÇAR A PARTIDA**.
 
-### Modos de sala
+### Salas públicas persistentes
 
-- **Só amigos** — sala privada, **sem nenhum bot**. Joga só quem entrou (2x2, 3x3, do tamanho que for). Precisa de pelo menos 1 jogador em cada time.
-- **Multiplayer com bots** — os bots completam os times até 5v5. Quando um amigo entra, ele ocupa o lugar de um bot.
+O servidor já nasce com **6 salas abertas fixas** (Sala 1 a Sala 6, variando mapa, tamanho e
+modo, a maioria com bots). Elas **não somem quando esvaziam** e **resetam após a partida**
+(placar zerado, de volta ao lobby e às configurações originais quando vazias).
+O primeiro jogador a entrar numa sala vazia vira o dono dela.
+
+### Modos e tamanhos de sala
+
+- **Tamanhos:** **X1 (1x1)**, **4x4**, **5x5** e **6x6** — a capacidade é por time
+  (total de 2, 8, 10 ou 12 jogadores). Se o time escolhido estiver cheio ao entrar,
+  você cai para o outro time; sala cheia é recusada com aviso.
+- **Só amigos** — **sem nenhum bot**. Joga só quem entrou, até o tamanho da sala.
+  Precisa de pelo menos 1 jogador em cada time para começar.
+- **Multiplayer com bots** — os bots completam cada time **até o tamanho da sala**
+  (no X1 é 1 bot contra você; no 6x6 são até 11 bots). Quando um amigo entra,
+  ele ocupa o lugar de um bot.
 
 ### O jogo
 
@@ -28,7 +47,7 @@ Este pacote tem o jogo + o servidor juntos: é só hospedar e mandar o link para
 - **Mira configurável** nas configurações: ponto, bolinha ou cruz; branca, azul, vermelha ou verde (salva a preferência)
 - Mais sons: tiros por arma, recarga, passos, impacto, cápsula, ricochete, granadas, hitmarker e rodada
 - **Microfone da equipe:** segure a tecla **K** para falar só com o seu time (pede permissão do microfone; mudo por padrão)
-- 10 personagens: Insurgentes (Desert, Shadow, Nomad, Viper, Scorpion) x Militares (Falcon, Valkyrie, Ghost, Rhino, Sniper)
+- 12 personagens: Insurgentes (Desert, Shadow, Nomad, Viper, Scorpion, Dune) x Militares (Falcon, Valkyrie, Ghost, Rhino, Sniper, Atlas) — no 5x5 os dois extras ficam de fora; no 6x6 entram todos
 - Compra de **15 segundos** com **$800** no início e economia por rodada (vitória, derrota e eliminação pagam)
 - Mercado na tecla **B**, em abas: Pistolas | SMG/Fuzis | Snipers | Equipamentos
 - Colete e capacete com durabilidade (quebram), **headshot mata com 1 tiro**
@@ -60,7 +79,8 @@ O Render tem plano gratuito que roda este servidor. O link fica algo como
 
 ⚠️ **Detalhe do plano gratuito:** se ninguém abrir o jogo por ~15 minutos, o servidor "dorme".
 A primeira pessoa a abrir depois disso espera uns 30–60 segundos para ele acordar. Depois joga normal.
-As salas ficam na memória: se o servidor reiniciar, as salas abertas somem e é só criar outra.
+As salas ficam na memória: se o servidor reiniciar, as salas criadas pelos jogadores somem
+(as 6 salas públicas fixas voltam sozinhas) e é só criar outra.
 
 ## Opção 2 — Railway ou Fly.io
 
@@ -109,9 +129,10 @@ tahaddi-x1-online-pacote/
 ## Perguntas rápidas
 
 - **Precisa instalar algo para jogar?** Não. Só abrir o link no navegador (PC ou celular).
-- **Quantos amigos cabem?** Até 10 jogadores por sala (5 contra 5).
-- **O código da sala expira?** A sala existe enquanto tiver alguém dentro. Esvaziou, ela some.
-- **Posso jogar sozinho?** Sim: botão **MODO CASUAL** na tela principal (o **MODO ONLINE** abre o painel de salas, com X para fechar e voltar), ou crie uma sala no modo com bots e comece sozinho.
+- **Quantos amigos cabem?** Depende do tamanho da sala: X1 = 2, 4x4 = 8, 5x5 = 10, 6x6 = 12 jogadores.
+- **O código da sala expira?** Sala criada por jogador existe enquanto tiver alguém dentro; esvaziou, ela some. As salas públicas fixas (Sala 1 a 6) nunca somem.
+- **Qual a diferença entre sala aberta e privada?** A aberta aparece na lista de salas do painel online e qualquer um entra com um clique. A privada não aparece na lista: só entra quem tiver o código.
+- **Posso jogar sozinho?** Sim: botão **MODO CASUAL** na tela principal (o **MODO ONLINE** abre o painel de salas, com X para fechar e voltar), entre numa sala aberta com bots ou crie uma sala com bots e comece sozinho.
 ## Identidade e armas
 
 - Nome do jogo: **TAHADDI** (sem X1), com a logo do escudo dourado em `public/tahaddi-logo.png` e favicon em `public/favicon.png`.

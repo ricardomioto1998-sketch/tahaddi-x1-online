@@ -1,0 +1,635 @@
+/* tahaddi X1 Online — camada multiplayer sobre o jogo base.
+   Salas por código, lobby, sincronização de jogadores/bots, dano e fases
+   coordenadas pelo servidor (server.js). */
+(function () {
+  'use strict';
+  var B = window.__tahaddiBridge;
+  if (!B) return;
+
+  var ws = null;
+  var myId = null;
+  var room = null;          // estado do lobby vindo do servidor
+  var inMatch = false;
+  var isHost = false;
+  var serverPhase = 'lobby';
+  var bypass = { begin: false, end: false, after: false };
+  var remoteTargets = {};   // char -> estado recebido
+  var lastStateSent = 0;
+  var lastBotsSent = 0;
+  var deathSentFor = {};    // char -> round já avisado
+  var applyingRemoteGrenade = false;
+
+  /* ---------------- UI ---------------- */
+  var css = document.createElement('style');
+  css.textContent = [
+    '#onlineUI{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;',
+    'background:radial-gradient(120% 120% at 50% 20%,rgba(16,17,19,.72),rgba(8,8,10,.94));padding:14px;overflow:auto}',
+    '#onlineCard{width:min(680px,100%);background:rgba(16,17,19,.92);border:1px solid #C99A50;border-radius:14px;',
+    'padding:20px 20px 16px;color:#f2ead8;font-family:Rajdhani,"Segoe UI",system-ui,sans-serif;box-shadow:0 18px 60px rgba(0,0,0,.6)}',
+    '#onlineCard h1{margin:0;font-family:Oswald,sans-serif;letter-spacing:.06em;font-size:30px}',
+    '#onlineCard h1 em{color:#C99A50;font-style:normal}',
+    '#onlineCard .sub{color:#B7B5AC;margin:2px 0 14px;font-size:16px}',
+    '#onlineCard label{display:block;font-size:13px;letter-spacing:.12em;color:#C99A50;margin:10px 0 4px;font-weight:700}',
+    '#onlineCard input,#onlineCard select{width:100%;padding:10px 12px;border-radius:8px;border:1px solid #4a4438;',
+    'background:#141519;color:#f2ead8;font-size:17px;font-family:inherit}',
+    '.oRow{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
+    '@media(max-width:560px){.oRow{grid-template-columns:1fr}}',
+    '.oBtn{width:100%;margin-top:12px;padding:13px;border:0;border-radius:9px;background:#C99A50;color:#101113;',
+    'font-family:Oswald,sans-serif;font-size:18px;letter-spacing:.08em;cursor:pointer}',
+    '.oBtn.sec{background:#232428;color:#f2ead8;border:1px solid #4a4438}',
+    '.oBtn:disabled{opacity:.45;cursor:not-allowed}',
+    '#onlineErr{color:#ff9a9e;min-height:20px;margin-top:8px;font-weight:600}',
+    '#roomCode{font-family:Oswald,sans-serif;font-size:40px;letter-spacing:.28em;color:#f0cd8a;text-align:center;margin:4px 0}',
+    '.teamCols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}',
+    '.teamBox{border:1px solid #3a362c;border-radius:10px;padding:10px;min-height:120px}',
+    '.teamBox h3{margin:0 0 8px;font-family:Oswald,sans-serif;font-size:16px;letter-spacing:.08em}',
+    '.pRow{display:flex;justify-content:space-between;padding:5px 7px;border-radius:6px;background:rgba(255,255,255,.04);margin-bottom:5px;font-size:16px}',
+    '.pRow.me{outline:1px solid #C99A50}.pRow .tag{color:#B7B5AC;font-size:13px}',
+    '.charPick{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}',
+    '.charPick button{padding:7px 10px;border-radius:7px;border:1px solid #4a4438;background:#1b1c20;color:#f2ead8;cursor:pointer;font-family:inherit;font-weight:700}',
+    '.charPick button.sel{background:#C99A50;color:#101113}',
+    '.charPick button:disabled{opacity:.35;cursor:not-allowed}',
+    '#onlineHud{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:40;background:rgba(16,17,19,.75);',
+    'border:1px solid rgba(201,154,80,.6);color:#f0cd8a;border-radius:999px;padding:3px 14px;font-family:Oswald,sans-serif;',
+    'letter-spacing:.12em;font-size:13px;pointer-events:none;display:none}'
+  ].join('');
+  document.head.appendChild(css);
+
+  var ui = document.createElement('div');
+  ui.id = 'onlineUI';
+  ui.innerHTML =
+    '<div id="onlineCard">' +
+    '<h1>X1 <em>tahaddi</em> ONLINE</h1>' +
+    '<div class="sub">Crie uma sala e mande o código para os amigos, ou entre com um código.</div>' +
+    '<div id="onlineHome">' +
+      '<label>SEU NOME</label><input id="oName" maxlength="18" placeholder="Ex.: Ricardo">' +
+      '<div class="oRow"><div><label>TIME</label><select id="oTeam">' +
+        '<option value="insurgentes">Insurgentes</option><option value="militares">Militares</option></select></div>' +
+      '<div><label>PERSONAGEM</label><select id="oChar"></select></div></div>' +
+      '<div class="oRow"><div><label>MODO DA SALA</label><select id="oMode">' +
+        '<option value="bots">Multiplayer com bots (completa 5v5)</option>' +
+        '<option value="amigos">Só amigos (sem bots)</option></select></div>' +
+      '<div><label>MAPA</label><select id="oMap">' +
+        '<option value="alhajar">AL-HAJAR</option><option value="dubai">DUBAI</option><option value="qatar">QATAR</option></select></div></div>' +
+      '<label>DIFICULDADE DOS BOTS</label><select id="oDiff">' +
+        '<option value="facil">Fácil</option><option value="normal" selected>Normal</option>' +
+        '<option value="dificil">Difícil</option><option value="lenda">Lenda</option></select>' +
+      '<button class="oBtn" id="oCreate">CRIAR SALA</button>' +
+      '<label style="margin-top:18px">JÁ TEM UM CÓDIGO?</label>' +
+      '<div class="oRow"><input id="oCode" maxlength="6" placeholder="CÓDIGO" style="text-transform:uppercase;letter-spacing:.3em;text-align:center">' +
+      '<button class="oBtn sec" id="oJoin" style="margin-top:0">ENTRAR NA SALA</button></div>' +
+      '<button class="oBtn sec" id="oSolo">JOGAR SOLO CONTRA BOTS</button>' +
+    '</div>' +
+    '<div id="onlineLobby" style="display:none">' +
+      '<div class="sub" style="text-align:center;margin-bottom:0">CÓDIGO DA SALA — MANDE PARA OS AMIGOS</div>' +
+      '<div id="roomCode">------</div>' +
+      '<button class="oBtn sec" id="oCopy">COPIAR LINK COM O CÓDIGO</button>' +
+      '<div id="lobbyInfo" class="sub" style="text-align:center;margin-top:10px"></div>' +
+      '<div class="teamCols"><div class="teamBox"><h3>INSURGENTES</h3><div id="teamIns"></div></div>' +
+      '<div class="teamBox"><h3>MILITARES</h3><div id="teamMil"></div></div></div>' +
+      '<label>TROCAR DE TIME / PERSONAGEM</label><div class="charPick" id="charPick"></div>' +
+      '<div id="hostControls">' +
+        '<div class="oRow"><div><label>MODO</label><select id="lMode">' +
+          '<option value="bots">Multiplayer com bots</option><option value="amigos">Só amigos (sem bots)</option></select></div>' +
+        '<div><label>MAPA</label><select id="lMap"><option value="alhajar">AL-HAJAR</option>' +
+          '<option value="dubai">DUBAI</option><option value="qatar">QATAR</option></select></div></div>' +
+        '<label>DIFICULDADE DOS BOTS</label><select id="lDiff"><option value="facil">Fácil</option>' +
+          '<option value="normal">Normal</option><option value="dificil">Difícil</option><option value="lenda">Lenda</option></select>' +
+        '<button class="oBtn" id="oStart">COMEÇAR A PARTIDA</button>' +
+      '</div>' +
+      '<div id="waitHost" class="sub" style="text-align:center;margin-top:12px">Esperando o dono da sala começar…</div>' +
+      '<button class="oBtn sec" id="oLeave">SAIR DA SALA</button>' +
+    '</div>' +
+    '<div id="onlineErr"></div>' +
+    '</div>';
+  document.body.appendChild(ui);
+  var hud = document.createElement('div');
+  hud.id = 'onlineHud';
+  document.body.appendChild(hud);
+
+  function $(id) { return document.getElementById(id); }
+  function err(msg) { $('onlineErr').textContent = msg || ''; }
+
+  function fillChars() {
+    var team = $('oTeam').value;
+    $('oChar').innerHTML = B.CHARACTERS.filter(function (c) { return c.team === team; })
+      .map(function (c) { return '<option value="' + c.id + '">' + c.name + '</option>'; }).join('');
+  }
+  $('oTeam').addEventListener('change', fillChars);
+  fillChars();
+  try {
+    var saved = localStorage.getItem('tahaddi-name');
+    if (saved) $('oName').value = saved;
+    var codeParam = new URLSearchParams(location.search).get('sala');
+    if (codeParam) $('oCode').value = codeParam.toUpperCase().slice(0, 6);
+  } catch (e) { /* sem localStorage */ }
+
+  /* ---------------- Conexão ---------------- */
+  function connect(cb) {
+    if (ws && ws.readyState === 1) { cb(); return; }
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    ws = new WebSocket(proto + location.host);
+    ws.onopen = function () { err(''); cb(); };
+    ws.onmessage = function (ev) {
+      var msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      handle(msg);
+    };
+    ws.onclose = function () {
+      if (inMatch) B.showToast('CONEXÃO COM O SERVIDOR CAIU');
+      else if (room) err('Conexão com o servidor caiu. Recarregue a página.');
+    };
+    ws.onerror = function () { err('Não consegui conectar no servidor.'); };
+  }
+  function send(obj) {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+  }
+  function myPlayer() {
+    if (!room) return null;
+    return room.players.filter(function (p) { return p.id === myId; })[0] || null;
+  }
+
+  $('oCreate').addEventListener('click', function () {
+    try { localStorage.setItem('tahaddi-name', $('oName').value); } catch (e) {}
+    connect(function () {
+      send({
+        type: 'create', name: $('oName').value, team: $('oTeam').value,
+        char: $('oChar').value, mode: $('oMode').value, map: $('oMap').value,
+        difficulty: $('oDiff').value
+      });
+    });
+  });
+  $('oJoin').addEventListener('click', function () {
+    try { localStorage.setItem('tahaddi-name', $('oName').value); } catch (e) {}
+    connect(function () {
+      send({
+        type: 'join', code: $('oCode').value.toUpperCase(), name: $('oName').value,
+        team: $('oTeam').value, char: $('oChar').value
+      });
+    });
+  });
+  $('oSolo').addEventListener('click', function () { ui.style.display = 'none'; });
+  $('oLeave').addEventListener('click', function () {
+    send({ type: 'leave' });
+    room = null; inMatch = false;
+    $('onlineLobby').style.display = 'none';
+    $('onlineHome').style.display = 'block';
+    hud.style.display = 'none';
+  });
+  $('oCopy').addEventListener('click', function () {
+    if (!room) return;
+    var link = location.origin + location.pathname + '?sala=' + room.code;
+    if (navigator.clipboard) navigator.clipboard.writeText(link);
+    $('oCopy').textContent = 'LINK COPIADO: ' + link;
+    setTimeout(function () { $('oCopy').textContent = 'COPIAR LINK COM O CÓDIGO'; }, 3000);
+  });
+  $('oStart').addEventListener('click', function () { send({ type: 'start' }); });
+  ['lMode', 'lMap', 'lDiff'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      send({ type: 'lobbyUpdate', mode: $('lMode').value, map: $('lMap').value, difficulty: $('lDiff').value });
+    });
+  });
+
+  function renderLobby() {
+    if (!room) return;
+    $('onlineHome').style.display = 'none';
+    $('onlineLobby').style.display = 'block';
+    $('roomCode').textContent = room.code;
+    isHost = room.hostId === myId;
+    $('hostControls').style.display = isHost ? 'block' : 'none';
+    $('waitHost').style.display = isHost ? 'none' : 'block';
+    $('lMode').value = room.mode; $('lMap').value = room.map; $('lDiff').value = room.difficulty;
+    $('lobbyInfo').textContent =
+      (room.mode === 'amigos' ? 'Só amigos — sem bots' : 'Com bots completando 5v5') +
+      ' · Mapa ' + room.map.toUpperCase() + ' · ' + room.players.length + ' jogador(es)';
+    function rows(team) {
+      var html = room.players.filter(function (p) { return p.team === team; }).map(function (p) {
+        return '<div class="pRow' + (p.id === myId ? ' me' : '') + '"><span>' +
+          p.name.replace(/</g, '&lt;') + (p.host ? ' 👑' : '') + '</span><span class="tag">' +
+          B.charById(p.char).name + '</span></div>';
+      }).join('');
+      if (room.mode === 'bots') {
+        var taken = room.players.map(function (p) { return p.char; });
+        html += B.CHARACTERS.filter(function (c) { return c.team === team && taken.indexOf(c.id) < 0; })
+          .map(function (c) {
+            return '<div class="pRow"><span>BOT</span><span class="tag">' + c.name + '</span></div>';
+          }).join('');
+      }
+      return html || '<div class="pRow"><span>—</span></div>';
+    }
+    $('teamIns').innerHTML = rows('insurgentes');
+    $('teamMil').innerHTML = rows('militares');
+    var taken = room.players.filter(function (p) { return p.id !== myId; }).map(function (p) { return p.char; });
+    var me = myPlayer();
+    $('charPick').innerHTML = B.CHARACTERS.map(function (c) {
+      var dis = taken.indexOf(c.id) >= 0;
+      var sel = me && me.char === c.id;
+      return '<button data-char="' + c.id + '" data-team="' + c.team + '"' +
+        (dis ? ' disabled' : '') + (sel ? ' class="sel"' : '') + '>' + c.name + '</button>';
+    }).join('');
+    Array.prototype.forEach.call($('charPick').querySelectorAll('button'), function (btn) {
+      btn.addEventListener('click', function () {
+        send({ type: 'setChar', team: btn.getAttribute('data-team'), char: btn.getAttribute('data-char') });
+      });
+    });
+  }
+
+  /* ---------------- Partida ---------------- */
+  function humanChars() {
+    return room ? room.players.map(function (p) { return p.char; }) : [];
+  }
+  function applyAssignments() {
+    if (!inMatch || !room) return;
+    var humans = humanChars();
+    var me = myPlayer();
+    B.fighters.forEach(function (f) {
+      var isMe = me && f.cfg.id === me.char;
+      var isHuman = humans.indexOf(f.cfg.id) >= 0;
+      f.onlineAbsent = false;
+      f.onlineRemote = false;
+      if (isMe) return;
+      if (isHuman) {
+        f.onlineRemote = true;
+      } else if (room.mode === 'amigos') {
+        f.onlineAbsent = true;
+        f.alive = false; f.hp = 0;
+        f.model.group.visible = false;
+        f.tag.sprite.visible = false;
+      } else if (!isHost) {
+        f.onlineRemote = true; // bot simulado pelo dono da sala
+      }
+    });
+    B.updatePips();
+  }
+
+  function startOnlineMatch(msg) {
+    room = room || {};
+    room.mode = msg.mode; room.map = msg.map; room.difficulty = msg.difficulty;
+    room.players = msg.players; room.hostId = msg.hostId; room.code = msg.code;
+    isHost = msg.hostId === myId;
+    var me = myPlayer();
+    if (!me) return;
+    inMatch = true;
+    deathSentFor = {};
+    remoteTargets = {};
+    window.__onlineSpawnOffset = msg.spawnOffset;
+    B.selMap = msg.map;
+    B.selTeam = me.team;
+    B.selChar = me.char;
+    B.difficulty = msg.difficulty;
+    document.querySelectorAll('.mapCard').forEach(function (c) {
+      c.classList.toggle('sel', c.getAttribute('data-map') === msg.map);
+    });
+    document.querySelectorAll('.teamBtn').forEach(function (b) {
+      b.classList.toggle('sel', b.getAttribute('data-team') === me.team);
+    });
+    B.buildMap(msg.map);
+    B.renderCharGrid();
+    ui.style.display = 'none';
+    hud.style.display = 'block';
+    hud.textContent = 'SALA ' + msg.code + (isHost ? ' · VOCÊ É O DONO' : '');
+    B.startMatch();
+    applyAssignments();
+  }
+
+  function applyRemoteState(char, st) {
+    remoteTargets[char] = st;
+    var f = B.fighterByChar(char);
+    if (!f || f.isPlayer) return;
+    if (typeof st.hp === 'number') f.hp = st.hp;
+    if (typeof st.alive === 'boolean' && st.alive !== f.alive) {
+      f.alive = st.alive;
+      if (!st.alive) { f.deadT = 0; f.tag.sprite.visible = false; }
+    }
+    if (typeof st.armor === 'number') f.armor = st.armor;
+    if (typeof st.helmet === 'boolean') f.helmet = st.helmet;
+    B.drawTag(f.tag, f.cfg.name, Math.max(0, f.hp), f.team === B.selTeam);
+    B.updatePips();
+  }
+
+  function handle(msg) {
+    switch (msg.type) {
+      case 'welcome': myId = msg.id; break;
+      case 'joined': myId = msg.id; err(''); break;
+      case 'error': err(msg.message); break;
+      case 'lobby':
+        room = msg;
+        isHost = msg.hostId === myId;
+        if (!inMatch) renderLobby();
+        break;
+      case 'matchStart': startOnlineMatch(msg); break;
+      case 'phase': {
+        serverPhase = msg.phase;
+        if (!inMatch) break;
+        if (msg.phase === 'live' && B.phase === 'buy') {
+          bypass.begin = true;
+          B.beginRound(false);
+          bypass.begin = false;
+        } else if (msg.phase === 'buy' && B.phase === 'over') {
+          bypass.after = true;
+          B.afterRoundOver();
+          bypass.after = false;
+          applyAssignments();
+        }
+        break;
+      }
+      case 'roundEnd': {
+        if (!inMatch || B.phase !== 'live') break;
+        var won = msg.winnerTeam === null ? null : msg.winnerTeam === B.selTeam;
+        bypass.end = true;
+        B.endRound(won, msg.reason || '');
+        bypass.end = false;
+        break;
+      }
+      case 'matchEnd':
+        bypass.after = true;
+        B.afterRoundOver(); // mostra a tela de vitória/derrota do jogo
+        bypass.after = false;
+        inMatch = false;
+        hud.style.display = 'none';
+        setTimeout(function () {
+          ui.style.display = 'flex';
+          if (room) renderLobby();
+        }, 4500);
+        break;
+      case 'state':
+        if (inMatch && msg.char) applyRemoteState(msg.char, msg);
+        break;
+      case 'bots':
+        if (inMatch && !isHost) {
+          msg.bots.forEach(function (b) { applyRemoteState(b.char, b); });
+        }
+        break;
+      case 'hit': {
+        if (!inMatch) break;
+        var attacker = B.fighterByChar(msg.attackerChar);
+        var opts = {
+          zone: msg.zone, headshot: msg.zone === 'head',
+          weaponName: msg.weaponName,
+          attackerFighter: attacker && !attacker.isPlayer ? attacker : undefined,
+          attackerPos: attacker ? attacker.pos.clone() : undefined
+        };
+        var me = myPlayer();
+        if (me && msg.targetChar === me.char) {
+          B.damagePlayer(msg.dmg, opts);
+        } else {
+          // alvo é um bot simulado aqui (dono da sala)
+          var f = B.fighterByChar(msg.targetChar);
+          if (f && !f.onlineRemote && !f.isPlayer) {
+            bypassDamage = true;
+            B.damageFighter(f, msg.dmg, opts);
+            bypassDamage = false;
+          }
+        }
+        break;
+      }
+      case 'shot': {
+        if (!inMatch || !msg.origin || !msg.dir) break;
+        var from = new THREE.Vector3(msg.origin.x, msg.origin.y, msg.origin.z);
+        var to = from.clone().add(new THREE.Vector3(msg.dir.x, msg.dir.y, msg.dir.z).multiplyScalar(60));
+        B.fireTracer(from, to, 0xffd98a);
+        var shooter = B.fighterByChar(msg.fromChar);
+        if (shooter && shooter.model) {
+          shooter.fireFlash = 0.06;
+          shooter.model.flash.material.opacity = 0.95;
+        }
+        break;
+      }
+      case 'grenade': {
+        if (!inMatch || !msg.origin || !msg.vel) break;
+        applyingRemoteGrenade = true;
+        // visual apenas: o dano é calculado por quem jogou a granada e
+        // chega pela rota de 'hit'; ownerTeam local evita dano duplicado
+        B.spawnGrenade(msg.grenadeType,
+          new THREE.Vector3(msg.origin.x, msg.origin.y, msg.origin.z),
+          new THREE.Vector3(msg.vel.x, msg.vel.y, msg.vel.z),
+          msg.fuse, B.selTeam, B.fighterByChar(msg.ownerChar), false);
+        applyingRemoteGrenade = false;
+        break;
+      }
+      case 'death': {
+        if (!inMatch) break;
+        var victim = B.fighterByChar(msg.victimChar);
+        var me2 = myPlayer();
+        if (victim && !victim.isPlayer && victim.alive) {
+          var att = B.fighterByChar(msg.attackerChar);
+          var iKilled = me2 && msg.attackerChar === me2.char;
+          bypassDamage = true;
+          B.killFighter(victim, {
+            zone: msg.zone, weaponName: msg.weaponName,
+            attacker: iKilled ? 'player' : undefined,
+            attackerFighter: !iKilled && att && !att.isPlayer ? att : undefined
+          });
+          bypassDamage = false;
+        }
+        break;
+      }
+    }
+  }
+
+  /* ---------------- Hooks no jogo base ---------------- */
+  var bypassDamage = false;
+
+  function sendDeath(victimChar, opts) {
+    opts = opts || {};
+    var key = victimChar + ':' + B.roundNum;
+    if (deathSentFor[key]) return;
+    deathSentFor[key] = true;
+    var attackerChar = '';
+    if (opts.attacker === 'player') {
+      var me = myPlayer();
+      attackerChar = me ? me.char : B.selChar;
+    } else if (opts.attackerFighter) attackerChar = opts.attackerFighter.cfg.id;
+    send({
+      type: 'death', victimChar: victimChar, attackerChar: attackerChar,
+      zone: opts.zone || 'chest', weaponName: opts.weaponName || ''
+    });
+  }
+
+  window.__OH = {
+    updateBot: function (f, dt) {
+      if (!inMatch) return false;
+      if (f.onlineAbsent) {
+        f.model.group.visible = false;
+        f.tag.sprite.visible = false;
+        return true;
+      }
+      if (!f.onlineRemote) return false;
+      // jogador remoto / bot do dono: interpola para o estado recebido
+      var st = remoteTargets[f.cfg.id];
+      var g = f.model.group;
+      if (!f.alive) {
+        f.deadT += dt;
+        var fall = Math.min(1, f.deadT * 2.6);
+        g.rotation.x = -fall * Math.PI / 2 * 0.94;
+        g.position.copy(f.pos);
+        f.tag.sprite.visible = false;
+        return true;
+      }
+      g.rotation.x = 0;
+      g.visible = B.phase !== 'buy' || true;
+      if (st && st.pos) {
+        var k = Math.min(1, dt * 14);
+        f.pos.x += (st.pos.x - f.pos.x) * k;
+        f.pos.y += (st.pos.y - f.pos.y) * k;
+        f.pos.z += (st.pos.z - f.pos.z) * k;
+        if (typeof st.yaw === 'number') {
+          var dy = st.yaw - f.yaw;
+          while (dy > Math.PI) dy -= Math.PI * 2;
+          while (dy < -Math.PI) dy += Math.PI * 2;
+          f.yaw += dy * k;
+        }
+        f.crouchT = st.crouch ? Math.min(1, f.crouchT + dt * 8) : Math.max(0, f.crouchT - dt * 8);
+        f.speedNow = st.speed || 0;
+      }
+      f.walkPhase += dt * (2 + f.speedNow * 1.6);
+      var sw = f.speedNow > 0.4 ? Math.sin(f.walkPhase) * 0.55 : 0;
+      f.model.legL.hip.rotation.x = sw;
+      f.model.legR.hip.rotation.x = -sw;
+      f.model.legL.knee.rotation.x = Math.max(0, -sw) * 0.8;
+      f.model.legR.knee.rotation.x = Math.max(0, sw) * 0.8;
+      f.model.hips.position.y = 0.98 - f.crouchT * 0.34;
+      g.position.copy(f.pos);
+      g.rotation.y = f.yaw;
+      f.fireFlash = Math.max(0, f.fireFlash - dt);
+      if (f.fireFlash <= 0) f.model.flash.material.opacity = 0;
+      f.tag.sprite.position.set(f.pos.x, f.pos.y + 2.25 - f.crouchT * 0.4, f.pos.z);
+      f.tag.sprite.visible = f.team === B.selTeam && B.phase !== 'menu';
+      return true;
+    },
+    damageFighter: function (f, dmg, opts) {
+      if (!inMatch || bypassDamage) return false;
+      opts = opts || {};
+      if (f.onlineAbsent) return true;
+      if (f.onlineRemote) {
+        // quem decide o dano é o dono do alvo (jogador remoto ou dono dos bots)
+        var me = myPlayer();
+        send({
+          type: 'hit', targetChar: f.cfg.id, dmg: dmg, zone: opts.zone || 'chest',
+          weaponName: opts.weaponName || (B.WEAPON_CATALOG[B.player.current] || {}).name || '',
+          attackerChar: opts.attacker === 'player' ? (me ? me.char : B.selChar)
+            : (opts.attackerFighter ? opts.attackerFighter.cfg.id : '')
+        });
+        if (opts.attacker === 'player' && opts.feedback) B.showToast('ACERTOU ' + f.cfg.name);
+        return true;
+      }
+      return false;
+    },
+    damagePlayer: function () { return false; },
+    beginRound: function (fromGesture) {
+      if (!inMatch || bypass.begin) return false;
+      // PRONTO: prende o mouse já no clique e avisa que está pronto;
+      // a rodada começa para todos juntos quando o servidor mandar.
+      send({ type: 'ready' });
+      var buyMenu = document.getElementById('buyMenu');
+      if (buyMenu) buyMenu.classList.add('hidden');
+      B.showBanner('PRONTO!', 'ESPERANDO OS OUTROS JOGADORES…', 1600);
+      if (fromGesture) B.enterImmersive();
+      return true;
+    },
+    endRound: function (won, reason) {
+      if (!inMatch || bypass.end) return false;
+      var winnerTeam = won === null ? null
+        : won ? B.selTeam : B.enemyTeam(B.selTeam);
+      send({ type: 'roundClaim', winnerTeam: winnerTeam, reason: reason || '' });
+      return true;
+    },
+    afterRoundOver: function () {
+      if (!inMatch || bypass.after) return false;
+      return true; // servidor manda a próxima fase
+    },
+    openBuyPhase: function () {
+      if (!inMatch) return;
+      deathSentFor = {};
+      setTimeout(applyAssignments, 0);
+    },
+    checkRoundEnd: function () {
+      if (!inMatch) return false;
+      var myAlive = B.aliveCount(B.selTeam);
+      var enemyAlive = B.aliveCount(B.enemyTeam(B.selTeam));
+      if (myAlive <= 0 && enemyAlive <= 0) send({ type: 'roundClaim', winnerTeam: null, reason: 'EMPATE' });
+      else if (enemyAlive <= 0) send({ type: 'roundClaim', winnerTeam: B.selTeam, reason: 'TIME INIMIGO ELIMINADO' });
+      else if (myAlive <= 0) send({ type: 'roundClaim', winnerTeam: B.enemyTeam(B.selTeam), reason: 'SEU TIME FOI ELIMINADO' });
+      return true;
+    },
+    grenade: function (type, origin, vel, fuse, ownerTeam, ownerFighter, fromPlayer) {
+      if (!inMatch || applyingRemoteGrenade) return;
+      var me = myPlayer();
+      var ownerChar = fromPlayer ? (me ? me.char : B.selChar)
+        : (ownerFighter ? ownerFighter.cfg.id : '');
+      if (!fromPlayer && !isHost) return; // bots só o dono simula
+      send({
+        type: 'grenade', grenadeType: type,
+        origin: { x: origin.x, y: origin.y, z: origin.z },
+        vel: { x: vel.x, y: vel.y, z: vel.z },
+        fuse: fuse, ownerTeam: ownerTeam, ownerChar: ownerChar
+      });
+    },
+    playerShoot: function () {
+      if (!inMatch) return;
+      var dir = new THREE.Vector3(0, 0, -1).applyQuaternion(B.camera.quaternion);
+      var origin = B.playerEyePos();
+      send({
+        type: 'shot',
+        origin: { x: origin.x, y: origin.y, z: origin.z },
+        dir: { x: dir.x, y: dir.y, z: dir.z },
+        weapon: B.player.current
+      });
+    },
+    botShoot: function (f) {
+      if (!inMatch || !isHost) return;
+      var dir = new THREE.Vector3(Math.sin(f.yaw), 0, Math.cos(f.yaw));
+      send({
+        type: 'shot',
+        origin: { x: f.pos.x, y: f.pos.y + 1.45, z: f.pos.z },
+        dir: { x: dir.x, y: 0, z: dir.z },
+        weapon: f.weaponTier, fromChar: f.cfg.id
+      });
+    },
+    killFighter: function (f, opts) {
+      if (!inMatch) return;
+      if (!f.onlineRemote) sendDeath(f.cfg.id, opts); // bot meu / alvo local
+    },
+    killPlayer: function (opts) {
+      if (!inMatch) return;
+      var me = myPlayer();
+      sendDeath(me ? me.char : B.selChar, opts);
+    }
+  };
+
+  /* ---------------- Envio periódico de estado ---------------- */
+  setInterval(function () {
+    if (!inMatch || !ws || ws.readyState !== 1) return;
+    var now = performance.now();
+    if (now - lastStateSent >= 66) { // ~15x por segundo
+      lastStateSent = now;
+      send({
+        type: 'state',
+        pos: { x: B.player.pos.x, y: B.player.pos.y, z: B.player.pos.z },
+        yaw: B.player.yaw, pitch: B.player.pitch,
+        hp: B.player.hp, alive: B.player.alive,
+        armor: B.player.armor, helmet: B.player.helmet,
+        weapon: B.player.current, crouch: B.player.crouch,
+        speed: B.player.speedNow
+      });
+    }
+    if (isHost && room && room.mode === 'bots' && now - lastBotsSent >= 100) {
+      lastBotsSent = now;
+      var humans = humanChars();
+      send({
+        type: 'bots',
+        bots: B.fighters.filter(function (f) {
+          return !f.isPlayer && humans.indexOf(f.cfg.id) < 0;
+        }).map(function (f) {
+          return {
+            char: f.cfg.id,
+            pos: { x: f.pos.x, y: f.pos.y, z: f.pos.z },
+            yaw: f.yaw, hp: f.hp, alive: f.alive, armor: f.armor,
+            helmet: f.helmet, crouch: f.crouchT > 0.5, speed: f.speedNow,
+            weapon: f.weaponTier
+          };
+        })
+      });
+    }
+  }, 50);
+})();

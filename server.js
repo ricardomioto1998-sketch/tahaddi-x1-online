@@ -2,6 +2,8 @@
 /*
  * TAHADDI Online — servidor
  * Serve o jogo (public/) e sincroniza as salas por WebSocket.
+ * Salas abertas públicas (lista em tempo real, com salas persistentes
+ * pré-criadas) + salas privadas por código. Tamanhos X1, 4x4, 5x5 e 6x6.
  * Sem banco de dados: as salas vivem na memória (perfeito para jogar com amigos).
  */
 const http = require('http');
@@ -19,13 +21,22 @@ const WIN_ROUNDS = 6;
 
 const CHARACTERS = {
   desert: 'insurgentes', shadow: 'insurgentes', nomad: 'insurgentes',
-  viper: 'insurgentes', scorpion: 'insurgentes',
+  viper: 'insurgentes', scorpion: 'insurgentes', dune: 'insurgentes',
   falcon: 'militares', valkyrie: 'militares', ghost: 'militares',
-  rhino: 'militares', sniper: 'militares'
+  rhino: 'militares', sniper: 'militares', atlas: 'militares'
 };
 const MAPS = ['alhajar', 'dubai', 'qatar'];
 const MODES = ['amigos', 'bots'];
 const DIFFS = ['facil', 'normal', 'dificil', 'lenda'];
+const SIZES = [1, 4, 5, 6]; // jogadores por time: X1, 4x4, 5x5, 6x6
+const TEAMS = ['insurgentes', 'militares'];
+function validSize(v) {
+  const n = parseInt(v, 10);
+  return SIZES.includes(n) ? n : 5;
+}
+function sizeLabel(size) {
+  return size === 1 ? 'X1 (1x1)' : size + 'x' + size;
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -40,7 +51,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
+    res.end(JSON.stringify({ ok: true, rooms: rooms.size, publicRooms: publicRoomList().length }));
     return;
   }
   let file = url.pathname === '/' ? '/index.html' : url.pathname;
@@ -71,10 +82,19 @@ function makeCode() {
 function cleanName(n) {
   return String(n || 'Jogador').replace(/[<>]/g, '').trim().slice(0, 18) || 'Jogador';
 }
+function cleanRoomName(n, fallback) {
+  return String(n || '').replace(/[<>]/g, '').trim().slice(0, 32) || fallback;
+}
+function teamCount(room, team) {
+  let n = 0;
+  for (const p of room.players.values()) if (p.team === team) n++;
+  return n;
+}
 function validChar(team, char) {
   return CHARACTERS[char] === team;
 }
 function freeChar(room, team, wanted) {
+  if (teamCount(room, team) >= room.size) return null; // time cheio p/ o tamanho
   const taken = new Set([...room.players.values()].map(p => p.char));
   if (wanted && validChar(team, wanted) && !taken.has(wanted)) return wanted;
   return Object.keys(CHARACTERS).find(c => CHARACTERS[c] === team && !taken.has(c)) || null;
@@ -95,15 +115,87 @@ function publicPlayers(room) {
 }
 function lobbyState(room) {
   return {
-    type: 'lobby', code: room.code, mode: room.mode, map: room.map,
+    type: 'lobby', code: room.code, name: room.name, mode: room.mode, map: room.map,
     difficulty: room.difficulty, phase: room.phase, round: room.round,
-    score: room.score, hostId: room.hostId, players: publicPlayers(room)
+    score: room.score, hostId: room.hostId, players: publicPlayers(room),
+    size: room.size, maxPlayers: room.size * 2,
+    vacancies: Math.max(0, room.size * 2 - room.players.size),
+    visibility: room.visibility, persistent: !!room.persistent,
+    bots: botChars(room)
   };
 }
 function botChars(room) {
+  // bots completam cada time só até o tamanho da sala (X1=1, 4x4=4, 5x5=5, 6x6=6)
   if (room.mode !== 'bots') return [];
   const taken = new Set([...room.players.values()].map(p => p.char));
-  return Object.keys(CHARACTERS).filter(c => !taken.has(c));
+  const out = [];
+  for (const team of TEAMS) {
+    const slots = Math.max(0, room.size - teamCount(room, team));
+    out.push(...Object.keys(CHARACTERS)
+      .filter(c => CHARACTERS[c] === team && !taken.has(c)).slice(0, slots));
+  }
+  return out;
+}
+/* ---- salas abertas públicas: lista empurrada em tempo real ---- */
+function publicRoomList() {
+  return [...rooms.values()]
+    .filter(r => r.visibility === 'public')
+    .sort((a, b) => (Number(b.persistent) - Number(a.persistent)) ||
+      a.name.localeCompare(b.name, 'pt-BR', { numeric: true }))
+    .map(r => ({
+      code: r.code, name: r.name, persistent: !!r.persistent,
+      players: r.players.size, maxPlayers: r.size * 2,
+      size: r.size, sizeLabel: sizeLabel(r.size),
+      mode: r.mode, map: r.map, difficulty: r.difficulty, phase: r.phase,
+      vacancies: Math.max(0, r.size * 2 - r.players.size),
+      teamCounts: {
+        insurgentes: teamCount(r, 'insurgentes'),
+        militares: teamCount(r, 'militares')
+      }
+    }));
+}
+function pushRoomList() {
+  const msg = { type: 'roomList', rooms: publicRoomList() };
+  for (const ws of wss.clients) send(ws, msg);
+}
+function makeRoom(opts) {
+  return {
+    code: opts.code || makeCode(),
+    name: opts.name || 'Sala aberta',
+    visibility: opts.visibility === 'public' ? 'public' : 'private',
+    persistent: !!opts.persistent,
+    hostId: opts.hostId || null,
+    mode: MODES.includes(opts.mode) ? opts.mode : 'bots',
+    map: MAPS.includes(opts.map) ? opts.map : 'alhajar',
+    difficulty: DIFFS.includes(opts.difficulty) ? opts.difficulty : 'normal',
+    size: validSize(opts.size),
+    phase: 'lobby', round: 1, score: { insurgentes: 0, militares: 0 },
+    spawnOffset: 0, players: new Map(), botAlive: {}, timer: null, phaseEndsAt: 0,
+    defaults: opts.persistent ? {
+      mode: MODES.includes(opts.mode) ? opts.mode : 'bots',
+      map: MAPS.includes(opts.map) ? opts.map : 'alhajar',
+      difficulty: DIFFS.includes(opts.difficulty) ? opts.difficulty : 'normal',
+      size: validSize(opts.size)
+    } : null
+  };
+}
+function resetPersistentRoom(room) {
+  // sala pública fixa: esvaziou (ou acabou a partida), volta ao estado inicial
+  clearTimers(room);
+  room.phase = 'lobby';
+  room.round = 1;
+  room.score = { insurgentes: 0, militares: 0 };
+  room.spawnOffset = 0;
+  room.botAlive = {};
+  room.phaseEndsAt = 0;
+  if (room.players.size === 0) room.hostId = null;
+  if (room.defaults && room.players.size === 0) {
+    room.mode = room.defaults.mode;
+    room.map = room.defaults.map;
+    room.difficulty = room.defaults.difficulty;
+    room.size = room.defaults.size;
+  }
+  for (const p of room.players.values()) { p.alive = true; p.hp = 100; p.ready = false; }
 }
 function aliveByTeam(room) {
   const alive = { insurgentes: 0, militares: 0 };
@@ -123,6 +215,7 @@ function setPhase(room, phase, seconds) {
     type: 'phase', phase, round: room.round, score: room.score,
     seconds, endsAt: room.phaseEndsAt, spawnOffset: room.spawnOffset
   });
+  pushRoomList();
   if (phase === 'buy') {
     room.timer = setTimeout(() => startLive(room), seconds * 1000);
   } else if (phase === 'live') {
@@ -147,9 +240,12 @@ function startMatch(room) {
   room.spawnOffset = crypto.randomInt(6);
   resetAlive(room);
   broadcast(room, {
-    type: 'matchStart', code: room.code, mode: room.mode, map: room.map,
+    type: 'matchStart', code: room.code, name: room.name, mode: room.mode, map: room.map,
     difficulty: room.difficulty, spawnOffset: room.spawnOffset,
-    players: publicPlayers(room), hostId: room.hostId
+    players: publicPlayers(room), hostId: room.hostId,
+    size: room.size, maxPlayers: room.size * 2,
+    visibility: room.visibility, persistent: !!room.persistent,
+    bots: botChars(room)
   });
   setPhase(room, 'buy', BUY_SECONDS);
 }
@@ -167,7 +263,9 @@ function nextRound(room) {
   if (room.score.insurgentes >= WIN_ROUNDS || room.score.militares >= WIN_ROUNDS) {
     room.phase = 'lobby';
     broadcast(room, { type: 'matchEnd', score: room.score });
+    if (room.persistent) resetPersistentRoom(room); // reseta após a partida
     broadcast(room, lobbyState(room));
+    pushRoomList();
     return;
   }
   room.round++;
@@ -188,7 +286,9 @@ function leaveRoom(player) {
   player.room = null;
   if (room.players.size === 0) {
     clearTimers(room);
-    rooms.delete(room.code);
+    if (room.persistent) resetPersistentRoom(room); // sala fixa não some
+    else rooms.delete(room.code);
+    pushRoomList();
     return;
   }
   if (room.hostId === player.id) {
@@ -196,6 +296,22 @@ function leaveRoom(player) {
   }
   broadcast(room, lobbyState(room));
   if (room.phase === 'live') checkRoundEnd(room);
+  pushRoomList();
+}
+
+/* Salas públicas persistentes: sempre na lista, mesmo vazias.
+   Variam mapa, tamanho e modo; o primeiro a entrar vira o dono. */
+const PERSISTENT_ROOMS = [
+  { name: 'Sala 1', map: 'alhajar', size: 5, mode: 'bots', difficulty: 'normal' },
+  { name: 'Sala 2', map: 'dubai', size: 5, mode: 'bots', difficulty: 'normal' },
+  { name: 'Sala 3', map: 'qatar', size: 4, mode: 'bots', difficulty: 'facil' },
+  { name: 'Sala 4', map: 'alhajar', size: 1, mode: 'bots', difficulty: 'dificil' },
+  { name: 'Sala 5', map: 'dubai', size: 6, mode: 'bots', difficulty: 'normal' },
+  { name: 'Sala 6', map: 'qatar', size: 6, mode: 'amigos', difficulty: 'normal' }
+];
+for (const cfg of PERSISTENT_ROOMS) {
+  const room = makeRoom({ ...cfg, visibility: 'public', persistent: true });
+  rooms.set(room.code, room);
 }
 
 wss.on('connection', (ws) => {
@@ -205,6 +321,7 @@ wss.on('connection', (ws) => {
     lastHitAt: 0, lastVoiceAt: 0, voiceBytesWindow: 0, voiceWindowStart: 0
   };
   send(ws, { type: 'welcome', id: player.id });
+  send(ws, { type: 'roomList', rooms: publicRoomList() });
 
   ws.on('message', (raw) => {
     let msg;
@@ -213,18 +330,21 @@ wss.on('connection', (ws) => {
     const room = player.room;
 
     switch (msg.type) {
+      case 'listRooms': {
+        send(ws, { type: 'roomList', rooms: publicRoomList() });
+        break;
+      }
       case 'create': {
         leaveRoom(player);
         const team = msg.team === 'militares' ? 'militares' : 'insurgentes';
-        const newRoom = {
-          code: makeCode(), hostId: player.id,
-          mode: MODES.includes(msg.mode) ? msg.mode : 'bots',
-          map: MAPS.includes(msg.map) ? msg.map : 'alhajar',
-          difficulty: DIFFS.includes(msg.difficulty) ? msg.difficulty : 'normal',
-          phase: 'lobby', round: 1, score: { insurgentes: 0, militares: 0 },
-          spawnOffset: 0, players: new Map(), botAlive: {}, timer: null, phaseEndsAt: 0
-        };
         player.name = cleanName(msg.name);
+        const visibility = msg.visibility === 'public' ? 'public' : 'private';
+        const newRoom = makeRoom({
+          hostId: player.id, mode: msg.mode, map: msg.map,
+          difficulty: msg.difficulty, size: msg.size, visibility,
+          name: cleanRoomName(msg.roomName,
+            visibility === 'public' ? 'Sala de ' + player.name : 'Sala privada')
+        });
         player.team = team;
         player.char = freeChar(newRoom, team, msg.char);
         player.room = newRoom;
@@ -232,6 +352,7 @@ wss.on('connection', (ws) => {
         rooms.set(newRoom.code, newRoom);
         send(ws, { type: 'joined', id: player.id, code: newRoom.code });
         send(ws, lobbyState(newRoom));
+        pushRoomList();
         break;
       }
       case 'join': {
@@ -239,7 +360,10 @@ wss.on('connection', (ws) => {
         const target = rooms.get(code);
         if (!target) { send(ws, { type: 'error', message: 'Sala não encontrada. Confira o código.' }); return; }
         if (target.phase !== 'lobby') { send(ws, { type: 'error', message: 'A partida já começou nessa sala.' }); return; }
-        if (target.players.size >= 10) { send(ws, { type: 'error', message: 'Sala cheia (10 jogadores).' }); return; }
+        if (player.room !== target && target.players.size >= target.size * 2) {
+          send(ws, { type: 'error', message: 'Sala cheia (' + (target.size * 2) + ' jogadores — ' + sizeLabel(target.size) + '). Escolha outra sala aberta.' });
+          return;
+        }
         leaveRoom(player);
         let team = msg.team === 'militares' ? 'militares' : 'insurgentes';
         let char = freeChar(target, team, msg.char);
@@ -247,23 +371,32 @@ wss.on('connection', (ws) => {
           team = team === 'insurgentes' ? 'militares' : 'insurgentes';
           char = freeChar(target, team, null);
         }
-        if (!char) { send(ws, { type: 'error', message: 'Sala cheia.' }); return; }
+        if (!char) {
+          send(ws, { type: 'error', message: 'Sala cheia: os dois times já têm ' + target.size + ' jogador(es) (' + sizeLabel(target.size) + ').' });
+          return;
+        }
         player.name = cleanName(msg.name);
         player.team = team;
         player.char = char;
         player.room = target;
         target.players.set(player.id, player);
+        if (!target.hostId || !target.players.has(target.hostId)) target.hostId = player.id;
         send(ws, { type: 'joined', id: player.id, code: target.code });
         broadcast(target, lobbyState(target));
+        pushRoomList();
         break;
       }
       case 'setChar': {
         if (!room || room.phase !== 'lobby') return;
         const team = msg.team === 'militares' ? 'militares' : 'insurgentes';
         const taken = new Set([...room.players.values()].filter(p => p.id !== player.id).map(p => p.char));
-        if (validChar(team, msg.char) && !taken.has(msg.char)) {
+        if (team !== player.team && teamCount(room, team) >= room.size) {
+          send(ws, { type: 'error', message: 'Time cheio: já tem ' + room.size + ' jogador(es) (' + sizeLabel(room.size) + ').' });
+          send(ws, lobbyState(room));
+        } else if (validChar(team, msg.char) && !taken.has(msg.char)) {
           player.team = team; player.char = msg.char;
           broadcast(room, lobbyState(room));
+          pushRoomList();
         } else {
           send(ws, { type: 'error', message: 'Personagem já escolhido por outro jogador.' });
           send(ws, lobbyState(room));
@@ -272,10 +405,23 @@ wss.on('connection', (ws) => {
       }
       case 'lobbyUpdate': {
         if (!room || room.hostId !== player.id || room.phase !== 'lobby') return;
+        if (msg.size !== undefined) {
+          const newSize = parseInt(msg.size, 10);
+          if (SIZES.includes(newSize) && newSize !== room.size) {
+            if (teamCount(room, 'insurgentes') > newSize ||
+                teamCount(room, 'militares') > newSize) {
+              send(ws, { type: 'error', message: 'Não cabe: já tem mais de ' + newSize + ' jogador(es) num time para virar ' + sizeLabel(newSize) + '.' });
+              send(ws, lobbyState(room));
+              return;
+            }
+            room.size = newSize;
+          }
+        }
         if (MODES.includes(msg.mode)) room.mode = msg.mode;
         if (MAPS.includes(msg.map)) room.map = msg.map;
         if (DIFFS.includes(msg.difficulty)) room.difficulty = msg.difficulty;
         broadcast(room, lobbyState(room));
+        pushRoomList();
         break;
       }
       case 'start': {
@@ -314,7 +460,7 @@ wss.on('connection', (ws) => {
             room.botAlive[b.char] = b.alive;
           }
         }
-        broadcast(room, { type: 'bots', bots: msg.bots.slice(0, 9) }, player.id);
+        broadcast(room, { type: 'bots', bots: msg.bots.slice(0, 11) }, player.id);
         break;
       }
       case 'hit': {

@@ -188,6 +188,14 @@
   #lowVin{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:3;
     background:radial-gradient(ellipse at center,transparent 55%,rgba(140,10,15,.5) 100%);}
   #fadeBlack{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:7;}
+  #pickupPrompt{position:absolute;left:50%;bottom:calc(150px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translateX(-50%);z-index:8;pointer-events:none;opacity:0;transition:opacity .12s;white-space:nowrap;
+    background:rgba(16,17,19,.88);border:2px solid var(--gold);color:#fff;padding:8px 18px;border-radius:10px;
+    font-family:Oswald,sans-serif;font-size:18px;font-weight:700;letter-spacing:.12em;text-shadow:0 1px 4px #000;}
+  #pickupPrompt b{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;margin-right:8px;
+    background:linear-gradient(180deg,#f0cd8a,#C99A50);color:#171410;border-radius:6px;font-size:19px;}
+  #pickupPrompt.show{opacity:1;}
+  body.touch #pickupPrompt{bottom:auto;top:150px;font-size:15px;padding:6px 12px;}
 
   /* ---------- Touch controls ---------- */
   #touchUI{position:fixed;inset:0;z-index:6;pointer-events:none;touch-action:none;}
@@ -229,6 +237,10 @@
   #btnMarket{left:66%;top:23%;width:58px;height:58px;font-size:10px;letter-spacing:0;
     border-color:rgba(168,216,106,.9);background:rgba(46,74,28,.5);}
   #btnPauseT{right:64px;top:10px;width:46px;height:46px;font-size:14px;transform:none;}
+  #btnPickup{left:56%;top:58%;width:76px;height:76px;font-size:15px;display:none;
+    border-color:#f0cd8a;background:rgba(138,100,40,.72);box-shadow:0 0 0 3px rgba(240,205,138,.35),0 0 22px rgba(240,205,138,.5);}
+  #btnPickup.show{display:flex;}
+  #btnDrop{left:56%;top:82%;width:54px;height:54px;font-size:10px;letter-spacing:0;}
   body.editing-hud #scorebar,body.editing-hud #hpWrap,body.editing-hud #ammoWrap,
   body.editing-hud #radarWrap,body.editing-hud #compass,body.editing-hud #btnSettings,
   body.editing-hud #btnPauseT,body.editing-hud #killfeed,body.editing-hud #objHint,
@@ -353,6 +365,9 @@
   .buyTab small{display:block;font-family:Rajdhani,sans-serif;font-size:12px;font-weight:600;
     letter-spacing:.06em;opacity:.85;margin-top:1px;}
   .buyTab.sel{background:linear-gradient(180deg,#f0cd8a,#C99A50);color:#171410;border-color:#ffe9b0;}
+  .buyTab.pistolCallout{border-color:#ffe9b0;box-shadow:0 0 0 1px rgba(255,233,176,.55),0 0 18px rgba(201,154,80,.55);animation:buyPulse 1s ease-in-out infinite alternate;}
+  .buyItem.pistolCallout{border-color:#ffe9b0;box-shadow:0 0 14px rgba(201,154,80,.45);}
+  @keyframes buyPulse{from{filter:brightness(1);}to{filter:brightness(1.18);}}
   .buyGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:9px;margin-top:10px;}
   .buyCol h3{margin:0 0 6px;font-family:Oswald,sans-serif;font-size:13px;font-weight:700;letter-spacing:.24em;
     color:var(--gold);border-bottom:1px solid rgba(201,154,80,.4);padding-bottom:4px;}
@@ -592,6 +607,7 @@
   <div id="dmgPop"></div>
   <div id="banner"><div class="big" id="bannerBig"></div><div class="sub" id="bannerSub"></div></div>
   <div id="objHint">ELIMINE O TIME INIMIGO · PRIMEIRO A 6 RODADAS</div>
+  <div id="pickupPrompt" role="status"></div>
   <div id="lockPrompt" class="hidden">CLIQUE PARA ENTRAR<small>tela cheia e mouse preso dentro do jogo · ESC pausa</small></div>
   <div id="hpWrap">
     <div class="lab"><span>VIDA</span><span id="hpNum">100</span></div>
@@ -624,6 +640,8 @@
   <button class="tbtn" id="btnSwap" data-hud="TROCAR ARMA" aria-label="Trocar de arma">ARMA ⇄<span class="btnSub" id="swapLabel">PISTOLA</span></button>
   <button class="tbtn" id="btnGrenade" data-hud="GRANADA" aria-label="Jogar granada">GRANADA<span class="btnSub" id="nadeLabel">—</span></button>
   <button class="tbtn" id="btnMarket" data-hud="MERCADO" aria-label="Abrir o mercado de compra">MERCADO<span class="btnSub">COMPRAR</span></button>
+  <button class="tbtn" id="btnPickup" aria-label="Pegar arma do chão">PEGAR<span class="btnSub" id="pickupLabel">ARMA</span></button>
+  <button class="tbtn" id="btnDrop" aria-label="Dropar arma atual">DROPAR<span class="btnSub">ARMA</span></button>
   <button class="tbtn" id="btnPauseT" aria-label="Pausar">❚❚</button>
 </div>
 <div id="flashWhite"></div>
@@ -704,12 +722,12 @@
       <div><b>SHIFT</b>correr</div><div><b>CTRL / C</b>agachar · slide correndo</div>
       <div><b>ESPAÇO</b>pular</div><div><b>CLIQUE ESQ.</b>atirar</div>
       <div><b>CLIQUE DIR.</b>mirar · luneta na sniper</div><div><b>R</b>recarregar</div>
-      <div><b>1 FACA · 2 PISTOLA · 3 SMG · 4 FUZIL · 5 SNIPER</b>trocar de arma · scroll/Q também</div><div><b>G</b>jogar granada</div>
+      <div><b>1 FACA · 2 PISTOLA · 3 SMG · 4 FUZIL · 5 SNIPER</b>trocar de arma · scroll/Q também</div><div><b>G</b>jogar granada</div><div><b>E</b>pegar arma do chão (loot)</div><div><b>X</b>dropar arma atual</div>
       <div><b>B</b>abrir/fechar o mercado</div><div><b>← →</b>abas do mercado</div>
       <div><b>ESC / O</b>pausar · configurações</div><div><b>SEGURAR K</b>falar com a equipe (microfone)</div>
       <div><b>CELULAR</b>analógico + botões · ⚙ ajusta o HUD</div>
     </div>
-    <div class="footNote">Você começa só com a faca e $800: compre uma pistola se quiser, ou jogue só na faca e corra mais rápido. Vença rodadas e elimine inimigos para ganhar mais dinheiro e comprar rifles, sniper e equipamento. Antes da rodada, aperte <b>B</b> (ou o botão MERCADO no celular) para fechar e reabrir o mercado. Tiro na cabeça mata com um tiro; no pé tira bem menos. A cada rodada os times nascem em um lugar diferente do mapa. No celular, jogue com ele deitado na horizontal.</div>
+    <div class="footNote">Quem morre dropa a arma no chão: chegue perto e aperte <b>E</b> para pegar (troca pela sua do mesmo tipo). Você começa só com a faca (slot 1) e $800, e a loja abre sozinha no início da rodada já na aba de pistolas (slot 2): compre a sua antes de sair, ou jogue só na faca e corra mais rápido. Vença rodadas e elimine inimigos para ganhar mais dinheiro e comprar rifles, sniper e equipamento. Antes da rodada, aperte <b>B</b> (ou o botão MERCADO no celular) para fechar e reabrir o mercado. Tiro na cabeça mata com um tiro; no pé tira bem menos. A cada rodada os times nascem em um lugar diferente do mapa. No celular, jogue com ele deitado na horizontal.</div>
   </div>
 </div>
 
@@ -2785,6 +2803,7 @@ function updateCasings(dt){
 /* ================= Áudio sintetizado + trilha árabe ================= */
 var AC=null,masterGain=null,noiseBuf=null,windGain=null,slideGain=null;
 function initAudio(){
+  try{if(window.speechSynthesis)speechSynthesis.getVoices();}catch(e){}
   if(AC){if(AC.state==='suspended')AC.resume();return;}
   try{
     AC=new (window.AudioContext||window.webkitAudioContext)();
@@ -2920,6 +2939,9 @@ var SFX={
   roundWin:function(){[523,659,784].forEach(function(f,i){tone(f,0.34,'triangle',0.22,null,i*0.12);});},
   roundLose:function(){[392,311,262].forEach(function(f,i){tone(f,0.36,'triangle',0.2,null,i*0.14);});},
   radio:function(){tone(1240,0.06,'square',0.08);tone(880,0.08,'square',0.07,null,0.07);noiseHit(0.12,2400,'bandpass',0.05);},
+  pickup:function(){noiseHit(0.06,1700,'bandpass',0.3);noiseHit(0.07,2300,'bandpass',0.32,null,0.09);
+    tone(720,0.09,'triangle',0.16,980,0.09);},
+  dropWeapon:function(){noiseHit(0.09,900,'bandpass',0.24,420);tone(240,0.1,'triangle',0.14,140,0.03);},
   voiceOn:function(){tone(980,0.07,'sine',0.14);},
   voiceOff:function(){tone(620,0.07,'sine',0.12);},
   win:function(){[523,659,784,1046].forEach(function(f,i){tone(f,0.5,'triangle',0.2,null,i*0.14);});},
@@ -3199,6 +3221,263 @@ function switchToSlot(n){
   if(!id){showToast('SLOT '+n+' VAZIO · COMPRE NO MERCADO [B]');SFX.denied();return false;}
   switchWeapon(id);return true;
 }
+
+/* ================= Loot: dropar e pegar armas =================
+   Quem morre dropa a arma no chão (com a munição que tinha). Chegando
+   perto aparece o "E" flutuante sobre a arma + prompt no HUD; apertando
+   E (ou o botão PEGAR no celular) a arma entra no slot do tipo dela,
+   trocando pela atual do mesmo slot (que dropa no lugar). Tecla X dropa
+   a arma atual. Drops somem no fim da rodada. No online o servidor é o
+   dono dos drops (hooks __OH) para ninguém duplicar arma. */
+var weaponDrops=[],dropSeq=0,nearestDrop=null;
+var DROP_PICKUP_RANGE=3.4;
+function dropWeaponValid(id){return !!(id&&id!=='knife'&&WEAPON_CATALOG[id]);}
+function clampDropAmmo(id,ammo){
+  var w=WEAPON_CATALOG[id];if(!w)return 0;
+  var n=Math.round(Number(ammo));
+  if(!isFinite(n))n=w.mag;
+  return clamp(n,0,w.mag);
+}
+function makeDropPromptSprite(w,ammo){
+  var canvas=document.createElement('canvas');canvas.width=320;canvas.height=128;
+  var g=canvas.getContext('2d');
+  g.fillStyle='rgba(10,10,12,.86)';
+  g.strokeStyle='#C99A50';g.lineWidth=5;
+  if(g.roundRect){g.beginPath();g.roundRect(8,14,304,100,22);g.fill();g.stroke();}
+  else{g.fillRect(8,14,304,100);g.strokeRect(8,14,304,100);}
+  /* tecla E em destaque */
+  g.fillStyle='#f0cd8a';g.fillRect(26,34,60,60);
+  g.strokeStyle='#171410';g.lineWidth=4;g.strokeRect(26,34,60,60);
+  g.fillStyle='#171410';g.font='700 44px Oswald, sans-serif';g.textAlign='center';
+  g.fillText('E',56,80);
+  g.fillStyle='#fff';g.textAlign='left';g.font='700 34px Oswald, sans-serif';
+  g.fillText(w.short,102,66);
+  g.fillStyle='#f0cd8a';g.font='600 26px Oswald, sans-serif';
+  g.fillText(ammo+' balas · PEGAR',102,100);
+  var tex=new THREE.CanvasTexture(canvas);
+  var sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,depthTest:false}));
+  sprite.scale.set(1.85,0.74,1);sprite.renderOrder=25;scene.add(sprite);
+  return sprite;
+}
+function buildDropModel(w){
+  var g=new THREE.Group();
+  var mGun=std(null,0x2e3237,0.42,0.72),mGun2=std(null,0x4a5058,0.5,0.6),
+      mGrip=std(null,0x4a3a28,0.85),mGold=std(null,0xC99A50,0.32,0.9),
+      mWood=std(null,0x8a6a44,0.85);
+  function add(geo,mat,x,y,z,rx,rz){
+    var m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);
+    if(rx)m.rotation.x=rx;if(rz)m.rotation.z=rz;
+    m.castShadow=true;g.add(m);return m;
+  }
+  var len=[1.05,0.95,0.42,0.78,1.3][w.model]||0.9; /* fuzil escopeta pistola SMG sniper */
+  add(new THREE.BoxGeometry(0.09,0.14,len*0.55),mGun,0,0.09,0);
+  add(new THREE.CylinderGeometry(0.028,0.028,len*0.5,10),mGun2,0,0.12,-len*0.5,Math.PI/2);
+  add(new THREE.BoxGeometry(0.095,0.025,len*0.34),mGold,0,0.17,-len*0.05); /* detalhe dourado: chama o olho */
+  if(w.model===2){ /* pistola */
+    add(new THREE.BoxGeometry(0.07,0.24,0.1),mGrip,0,-0.02,len*0.28,0.35);
+  }else{
+    add(new THREE.BoxGeometry(0.07,0.26,0.1),mGun,0,-0.04,-len*0.08,0.3);   /* carregador */
+    add(new THREE.BoxGeometry(0.075,0.18,0.09),mGrip,0,-0.02,len*0.2,0.5);  /* empunhadura */
+    add(new THREE.BoxGeometry(0.08,0.13,len*0.3),w.model===1?mWood:mGun2,0,0.05,len*0.42,0.1); /* coronha */
+  }
+  if(w.model===4){ /* luneta da sniper */
+    add(new THREE.CylinderGeometry(0.045,0.045,0.34,12),mGun,0,0.24,-len*0.05,Math.PI/2);
+    add(new THREE.CylinderGeometry(0.06,0.06,0.09,12),mGun2,0,0.24,-len*0.24,Math.PI/2);
+  }
+  if(w.model===1)add(new THREE.BoxGeometry(0.1,0.1,len*0.34),mWood,0,0.03,-len*0.42); /* bomba da escopeta */
+  /* anel dourado no chão para achar o loot de longe */
+  var ring=new THREE.Mesh(new THREE.RingGeometry(0.55,0.72,28),
+    new THREE.MeshBasicMaterial({color:0xf0cd8a,transparent:true,opacity:0.55,side:THREE.DoubleSide,depthWrite:false}));
+  ring.rotation.x=-Math.PI/2;ring.position.y=0.03;g.add(ring);
+  g.userData.ring=ring;
+  return g;
+}
+function spawnWeaponDrop(data){
+  if(!data||!dropWeaponValid(data.weaponId))return null;
+  var id=data.id||('drop-'+(++dropSeq));
+  for(var i=0;i<weaponDrops.length;i++)if(weaponDrops[i].id===id)return weaponDrops[i];
+  var w=WEAPON_CATALOG[data.weaponId];
+  var ammo=clampDropAmmo(data.weaponId,data.ammo);
+  var x=clamp(Number(data.x)||0,-ARENA+1,ARENA-1),z=clamp(Number(data.z)||0,-ARENA+1,ARENA-1);
+  var y=(typeof data.y==='number'&&isFinite(data.y))?data.y:groundHeightAt(x,z,3);
+  var group=buildDropModel(w);
+  group.position.set(x,y+0.06,z);
+  group.rotation.y=(typeof data.yaw==='number'&&isFinite(data.yaw))?data.yaw:rand(0,Math.PI*2);
+  group.rotation.z=0.12; /* deitada no chão */
+  scene.add(group);
+  var prompt=makeDropPromptSprite(w,ammo);
+  prompt.position.set(x,y+1.05,z);
+  prompt.visible=false;
+  var drop={id:id,weaponId:data.weaponId,ammo:ammo,x:x,y:y,z:z,
+            yaw:group.rotation.y,group:group,prompt:prompt,born:matchTime,source:data.source||''};
+  weaponDrops.push(drop);
+  return drop;
+}
+function removeWeaponDrop(id){
+  for(var i=0;i<weaponDrops.length;i++){
+    if(weaponDrops[i].id!==id)continue;
+    var d=weaponDrops[i];
+    scene.remove(d.group);scene.remove(d.prompt);
+    if(d.prompt.material.map)d.prompt.material.map.dispose();
+    d.prompt.material.dispose();
+    weaponDrops.splice(i,1);
+    if(nearestDrop===d)nearestDrop=null;
+    return d;
+  }
+  return null;
+}
+function clearWeaponDrops(){
+  while(weaponDrops.length)removeWeaponDrop(weaponDrops[0].id);
+  nearestDrop=null;
+  updatePickupPrompt();
+}
+function findNearestDrop(){
+  if(!player.alive||phase!=='live')return null;
+  var best=null,bestD=DROP_PICKUP_RANGE;
+  for(var i=0;i<weaponDrops.length;i++){
+    var d=weaponDrops[i];
+    if(matchTime-d.born<0.35&&d.source==='manual')continue; /* não pega de volta na hora */
+    var dist=Math.hypot(d.x-player.pos.x,d.z-player.pos.z);
+    if(dist<bestD&&Math.abs(d.y-player.pos.y)<2.6){best=d;bestD=dist;}
+  }
+  return best;
+}
+function updatePickupPrompt(){
+  var el=$('pickupPrompt'),btn=$('btnPickup');
+  if(nearestDrop&&state==='playing'&&phase==='live'&&player.alive){
+    var w=WEAPON_CATALOG[nearestDrop.weaponId];
+    el.innerHTML='<b>E</b>PEGAR '+w.name+' · '+nearestDrop.ammo+' balas';
+    el.classList.add('show');
+    $('pickupLabel').textContent=w.short;
+    btn.classList.add('show');
+  }else{
+    el.classList.remove('show');
+    btn.classList.remove('show');
+  }
+}
+function updateWeaponDrops(dt){
+  nearestDrop=findNearestDrop();
+  for(var i=0;i<weaponDrops.length;i++){
+    var d=weaponDrops[i];
+    d.prompt.visible=(d===nearestDrop);
+    if(d.prompt.visible)d.prompt.position.y=d.y+1.05+Math.sin(matchTime*4)*0.06;
+    var ring=d.group.userData.ring;
+    if(ring)ring.material.opacity=d===nearestDrop?0.95:0.5+Math.sin(matchTime*3+i)*0.15;
+  }
+  updatePickupPrompt();
+}
+/* arma que um bot dropa ao morrer (a que ele tinha na mão, ou a melhor) */
+var BOT_TIER_DROP={pistol:'usp',smg:'mp5',shotgun:'nova',rifle:'ak',sniper:'awp'};
+function botDropDescriptor(f){
+  var tiers=[f.weaponTier,f.primaryTier,'pistol'];
+  for(var i=0;i<tiers.length;i++){
+    var tier=tiers[i];
+    if(!tier||tier==='knife')continue;
+    if(tier==='pistol'&&!f.hasPistol&&f.weaponTier!=='pistol'&&f.primaryTier!=='pistol')continue;
+    var id=BOT_TIER_DROP[tier];
+    if(f.team==='insurgentes'&&tier==='pistol')id='glock';
+    if(f.team==='militares'&&tier==='rifle')id='m4';
+    var ammo=tier===f.weaponTier?f.ammo
+      :((f.ammoByTier&&f.ammoByTier[tier]!=null)?f.ammoByTier[tier]:WEAPON_CATALOG[id].mag);
+    return{weaponId:id,ammo:clampDropAmmo(id,ammo),x:f.pos.x,y:f.pos.y,z:f.pos.z,yaw:f.yaw,source:'death'};
+  }
+  return null; /* só faca: nada para dropar */
+}
+function playerDropDescriptor(){
+  ensureSlots();
+  var order=[player.current,player.slots[5],player.slots[4],player.slots[3],player.slots[2]];
+  for(var i=0;i<order.length;i++){
+    var id=order[i];
+    if(dropWeaponValid(id))
+      return{weaponId:id,ammo:clampDropAmmo(id,player.ammo[id]),x:player.pos.x,y:player.pos.y,z:player.pos.z,yaw:player.yaw,source:'death'};
+  }
+  return null;
+}
+/* morte -> drop (solo spawna aqui; online o servidor cria e avisa) */
+function deathWeaponDrop(desc){
+  if(!desc)return;
+  if(window.__OH&&window.__OH.onlineDrops&&window.__OH.onlineDrops())return;
+  spawnWeaponDrop(desc);
+}
+/* aplica a arma pega no inventário; devolve a trocada do mesmo slot */
+function applyPickedWeapon(weaponId,ammo){
+  ensureSlots();
+  var w=WEAPON_CATALOG[weaponId],slot=w.slotNum;
+  var oldId=player.slots[slot];
+  var swapped=(oldId&&oldId!==weaponId)||oldId===weaponId
+    ?{weaponId:oldId,ammo:clampDropAmmo(oldId,player.ammo[oldId])}:null;
+  if(!oldId)swapped=null;
+  player.slots[slot]=weaponId;
+  player.ammo[weaponId]=clampDropAmmo(weaponId,ammo);
+  player.current=weaponId;player.reloading=0;player.ads=0;pendingShot=false;
+  player.switching=0.32;player.fireCd=Math.max(player.fireCd,0.32);
+  showWeaponModel(w.model);
+  syncLegacyWeapons();
+  SFX.pickup();
+  showToast('PEGOU '+w.name+' · '+player.ammo[weaponId]+' BALAS');
+  updateHUD();
+  return swapped;
+}
+function tryPickupWeapon(){
+  if(state!=='playing'||phase!=='live'||!player.alive||buyMenuOpen)return false;
+  var drop=nearestDrop||findNearestDrop();
+  if(!drop)return false;
+  if(window.__OH&&window.__OH.pickupRequest&&window.__OH.pickupRequest(drop))return true;
+  var picked={weaponId:drop.weaponId,ammo:drop.ammo,x:drop.x,y:drop.y,z:drop.z,yaw:drop.yaw};
+  removeWeaponDrop(drop.id);
+  var swapped=applyPickedWeapon(picked.weaponId,picked.ammo);
+  if(swapped)spawnWeaponDrop({weaponId:swapped.weaponId,ammo:swapped.ammo,
+    x:picked.x+0.7,y:picked.y,z:picked.z+0.4,yaw:picked.yaw+0.8,source:'swap'});
+  updateWeaponDrops(0);
+  return true;
+}
+function removeCurrentWeaponFromInventory(){
+  ensureSlots();
+  var id=player.current;
+  if(!dropWeaponValid(id))return null;
+  var slot=WEAPON_CATALOG[id].slotNum;
+  if(player.slots[slot]===id)player.slots[slot]=null;
+  player.reloading=0;player.ads=0;pendingShot=false;
+  var next='knife';
+  [5,4,3,2].forEach(function(n){if(next==='knife'&&player.slots[n])next=player.slots[n];});
+  player.current=next;
+  player.switching=0.3;player.fireCd=Math.max(player.fireCd,0.3);
+  showWeaponModel(curWeapon().model);
+  syncLegacyWeapons();updateHUD();
+  return id;
+}
+function dropCurrentWeapon(){
+  if(state!=='playing'||phase!=='live'||!player.alive||buyMenuOpen)return false;
+  if(!dropWeaponValid(player.current)){
+    showToast('A FACA NÃO DROPA · COMPRE UMA ARMA NO MERCADO [B]');SFX.denied();return false;
+  }
+  var fwdX=-Math.sin(player.yaw),fwdZ=-Math.cos(player.yaw);
+  var desc={weaponId:player.current,ammo:clampDropAmmo(player.current,player.ammo[player.current]),
+    x:player.pos.x+fwdX*1.15,y:player.pos.y,z:player.pos.z+fwdZ*1.15,yaw:player.yaw,source:'manual'};
+  if(window.__OH&&window.__OH.dropRequest&&window.__OH.dropRequest(desc))return true;
+  removeCurrentWeaponFromInventory();
+  spawnWeaponDrop(desc);
+  SFX.dropWeapon();
+  showToast('DROPOU '+WEAPON_CATALOG[desc.weaponId].name+' · [E] PARA PEGAR DE VOLTA');
+  updateWeaponDrops(0);
+  return true;
+}
+/* voz do respawn: só quando o tempo de compra acaba e a rodada libera */
+var vamosLaMatch=0,vamosLaRound=-1;
+function speakVamosLa(){
+  var key=vamosLaMatch+':'+roundNum;
+  if(vamosLaRound===key)return;
+  vamosLaRound=key;
+  try{
+    if(!window.speechSynthesis)return;
+    var u=new SpeechSynthesisUtterance('Vamos lá!');
+    u.lang='pt-BR';u.rate=1.05;u.pitch=0.92;u.volume=0.95;
+    var vs=speechSynthesis.getVoices().filter(function(v){return /^pt/i.test(v.lang);});
+    if(vs.length)u.voice=vs[0];
+    speechSynthesis.speak(u);
+  }catch(e){/* sem síntese de voz neste navegador */}
+}
+
 var SPAWN_ZONES=[
   {name:'BASE CENTRAL',pts:[[-15,56],[-9,56],[-3,56],[3,56],[9,56],[15,56]]},
   {name:'FLANCO ESQUERDO',pts:[[-50,50],[-45,55],[-39,51],[-47,42],[-35,56],[-54,44]]},
@@ -3425,6 +3704,8 @@ document.addEventListener('keydown',function(e){
     if(/^Digit[1-5]$/.test(e.code))switchToSlot(+e.code.slice(5));
     if(e.code==='KeyQ')cycleWeapon(1);
     if(e.code==='KeyG')throwGrenade();
+    if(e.code==='KeyE')tryPickupWeapon();
+    if(e.code==='KeyX')dropCurrentWeapon();
     if(e.code==='ControlLeft'||e.code==='ControlRight'||e.code==='KeyC')trySlide();
   }else if(state==='paused'&&e.code==='KeyP'&&!settingsOpen&&!editingHUD){resumeGame();}
   else if(state==='playing'&&phase==='buy'){
@@ -3692,6 +3973,14 @@ $('lockPrompt').addEventListener('click',function(){
     down:function(e,el){el.classList.add('on');if(state==='playing'&&phase==='live')throwGrenade();},
     up:function(e,el){el.classList.remove('on');}
   });
+  bindControl('btnPickup',{
+    down:function(e,el){el.classList.add('on');tryPickupWeapon();},
+    up:function(e,el){el.classList.remove('on');}
+  });
+  bindControl('btnDrop',{
+    down:function(e,el){el.classList.add('on');if(state==='playing'&&phase==='live')dropCurrentWeapon();},
+    up:function(e,el){el.classList.remove('on');}
+  });
   bindControl('btnMarket',{
     down:function(e,el){
       el.classList.add('on');
@@ -3930,7 +4219,8 @@ function damageFighter(f,dmg,opts){if(window.__OH&&window.__OH.damageFighter&&wi
   updatePips();
 }
 function killFighter(f,opts){if(window.__OH&&window.__OH.killFighter)window.__OH.killFighter(f,opts);
-  if(!f.active)return;
+  if(!f.active||!f.alive)return;
+  deathWeaponDrop(botDropDescriptor(f)); /* loot: arma do morto fica no chão */
   opts=opts||{};
   var headshot=opts.zone==='head'||opts.headshot;
   f.alive=false;f.hp=0;f.deadT=0;
@@ -3974,6 +4264,7 @@ function damagePlayer(dmg,opts){if(window.__OH&&window.__OH.damagePlayer&&window
   if(player.hp<=0)killPlayer(opts);
 }
 function killPlayer(opts){if(window.__OH&&window.__OH.killPlayer)window.__OH.killPlayer(opts);
+  if(player.alive)deathWeaponDrop(playerDropDescriptor()); /* loot da própria arma */
   opts=opts||{};
   var headshot=opts.zone==='head'||opts.headshot;
   player.alive=false;player.hp=0;playerDeaths++;
@@ -5558,6 +5849,8 @@ function selectBuyTab(i){
 }
 function openBuyMenu(){
   if(state!=='playing'||phase!=='buy')return;
+  ensureSlots();
+  if(!player.slots[2])buyTab=0; /* sem pistola: reabre já nas pistolas */
   buyMenuOpen=true;
   renderBuyMenu();
   $('buyMenu').classList.remove('hidden');
@@ -5594,9 +5887,13 @@ function renderBuyMenu(){
   $('buyRound').textContent='RODADA '+roundNum+' · '+MAPS[selMap].name+' · '+
     TEAMS[selTeam].name+' '+score.me+' — '+score.enemy+' '+TEAMS[enemyTeam(selTeam)].name+
     ' · SPAWN: '+spawnInfo.zone+(spawnInfo.swapped?' · LADOS TROCADOS':'');
-  $('buyHint').textContent=IS_TOUCH
-    ?'15s PRA COMPRAR · TOQUE NAS ABAS · PRONTO COMEÇA JÁ'
-    :'15s PRA COMPRAR · [B]/ESC FECHA · PRONTO COMEÇA JÁ · ← → ABA · 1-9 COMPRA';
+  ensureSlots();
+  var semPistola=!player.slots[2];
+  $('buyHint').textContent=semPistola
+    ?'VOCÊ COMEÇA DE FACA [1] · COMPRE UMA PISTOLA [2] · 15s · PRONTO COMEÇA JÁ'
+    :(IS_TOUCH
+      ?'15s PRA COMPRAR · TOQUE NAS ABAS · PRONTO COMEÇA JÁ'
+      :'15s PRA COMPRAR · [B]/ESC FECHA · PRONTO COMEÇA JÁ · ← → ABA · 1-9 COMPRA');
   var cfg=charById(selChar);
   $('buyChar').innerHTML=
     '<span class="sw" style="background:#'+cfg.shirt.toString(16).padStart(6,'0')+'"></span>'+
@@ -5607,7 +5904,7 @@ function renderBuyMenu(){
   BUY_CATEGORIES.forEach(function(cat,ci){
     var tab=document.createElement('button');
     tab.type='button';
-    tab.className='buyTab'+(ci===buyTab?' sel':'');
+    tab.className='buyTab'+(ci===buyTab?' sel':'')+(ci===0&&semPistola?' pistolCallout':'');
     tab.setAttribute('role','tab');
     tab.setAttribute('aria-selected',ci===buyTab?'true':'false');
     tab.innerHTML=(ci+1)+' · '+cat.title+'<small>'+cat.sub+'</small>';
@@ -5620,7 +5917,7 @@ function renderBuyMenu(){
     var item=buyItemData(id);
     var btn=document.createElement('button');
     btn.type='button';
-    btn.className='buyItem'+(isOwned(id)?' owned':'');
+    btn.className='buyItem'+(isOwned(id)?' owned':'')+(semPistola&&WEAPON_CATALOG[id]&&item.slotNum===2&&canBuy(id)?' pistolCallout':'');
     btn.disabled=!canBuy(id);
     var svg=WEAPON_CATALOG[id]?weaponSvg(item.model):specialSvg(item.kind);
     var priceTxt=isOwned(id)&&WEAPON_CATALOG[id]?'EQUIPADO':
@@ -5767,6 +6064,7 @@ function setupRoundPositions(){
   shockwaves=[];
   smokeClouds.forEach(function(s){s.sprites.forEach(function(sp){scene.remove(sp);});});
   smokeClouds=[];
+  clearWeaponDrops(); /* loot da rodada anterior some */
   $('killfeed').innerHTML='';
   $('fadeBlack').style.opacity=0;
   $('flashWhite').style.opacity=0;
@@ -5774,6 +6072,7 @@ function setupRoundPositions(){
 }
 function startMatch(){
   initAudio();SFX.click();
+  vamosLaMatch++;clearWeaponDrops();
   enterFullscreenForMenu(); /* tela cheia ja no clique do JOGAR */
   stopMusic(0.3);
   score={me:0,enemy:0};roundNum=1;matchTime=0;
@@ -5807,6 +6106,7 @@ function openBuyPhase(){if(window.__OH&&window.__OH.openBuyPhase)window.__OH.ope
   releasePointer();
   setupRoundPositions();
   buyTimer=BUY_TIME;buyLastBeep=6;buyKeyCat=null; /* apitos só nos últimos 5s */
+  buyTab=0; /* loja abre sozinha já na aba PISTOLAS (slot 2) */
   buyMenuOpen=true;
   $('buyCount').textContent=BUY_TIME;
   $('buyCount').classList.remove('urgent');
@@ -5832,6 +6132,7 @@ function beginRound(fromGesture){if(window.__OH&&window.__OH.beginRound&&window.
   $('buyMenu').classList.add('hidden');
   stopMusic(0.25);
   SFX.count(true);
+  speakVamosLa(); /* respawn liberado: voz uma vez por rodada */
   showBanner('RODADA '+roundNum+' · <em>'+MAPS[selMap].name+'</em>',
     'SPAWN: '+spawnInfo.zone+(spawnInfo.swapped?' · LADOS TROCADOS':'')+' · '+
     TEAMS[selTeam].name+' '+score.me+' — '+score.enemy+' '+TEAMS[enemyTeam(selTeam)].name,1900);
@@ -5867,6 +6168,7 @@ function checkRoundEnd(){if(window.__OH&&window.__OH.checkRoundEnd&&window.__OH.
 function endRound(won,reason){if(window.__OH&&window.__OH.endRound&&window.__OH.endRound(won,reason))return;
   if(phase!=='live')return;
   phase='over';
+  clearWeaponDrops(); /* fim da rodada: drops somem */
   overTimer=3.4;
   mouseDown=false;adsDown=false;touchFire=false;pendingShot=false;
   var reward,detail;
@@ -5904,6 +6206,7 @@ function afterRoundOver(){if(window.__OH&&window.__OH.afterRoundOver&&window.__O
   openBuyPhase();
 }
 function endMatch(won){
+  clearWeaponDrops();
   state='ended';phase='over';buyMenuOpen=false;
   suppressPause=true;
   settingsOpen=false;editingHUD=false;
@@ -5993,6 +6296,7 @@ function quitToMenu(){
   $('menu').classList.remove('hidden');
   $('fadeBlack').style.opacity=0;
   $('flashWhite').style.opacity=0;
+  clearWeaponDrops();
   grenades.forEach(function(gr){scene.remove(gr.mesh);});
   grenades=[];
   shockwaves.forEach(function(sw){scene.remove(sw.mesh);});
@@ -6234,6 +6538,7 @@ function frame(now){
         if(guard>=6)accumulator=0;
       }
       updateFrameHUD(dt);
+      updateWeaponDrops(dt);
     }else if(state==='menu'||state==='ended'){
       menuAngle+=dt*(REDUCED?0.012:0.04);
       var r=state==='menu'?40:32;
@@ -6294,7 +6599,9 @@ window.__tahaddiBridge={
   stepGame:stepGame,updateBot:updateBot,updatePlayer:updatePlayer,
   setupRoundPositions:setupRoundPositions,
   beginRound:beginRound,endRound:endRound,afterRoundOver:afterRoundOver,
-  openBuyPhase:openBuyPhase,damageFighter:damageFighter,damagePlayer:damagePlayer,
+  openBuyPhase:openBuyPhase,openBuyMenu:openBuyMenu,renderBuyMenu:renderBuyMenu,
+  get buyMenuOpen(){return buyMenuOpen;},get buyTab(){return buyTab;},
+  damageFighter:damageFighter,damagePlayer:damagePlayer,
   killFighter:killFighter,spawnGrenade:spawnGrenade,fighterByChar:fighterByChar,
   charById:charById,enterImmersive:enterImmersive,showBanner:showBanner,
   showToast:showToast,addKillfeed:addKillfeed,updateHUD:updateHUD,
@@ -6302,6 +6609,11 @@ window.__tahaddiBridge={
   aliveCount:aliveCount,enemyTeam:enemyTeam,playerEyePos:playerEyePos,
   renderCharGrid:renderCharGrid,charFigureSVG:charFigureSVG,SFX:SFX,
   inventoryList:inventoryList,switchToSlot:switchToSlot,switchWeapon:switchWeapon,
+  spawnWeaponDrop:spawnWeaponDrop,removeWeaponDrop:removeWeaponDrop,clearWeaponDrops:clearWeaponDrops,
+  tryPickupWeapon:tryPickupWeapon,dropCurrentWeapon:dropCurrentWeapon,applyPickedWeapon:applyPickedWeapon,
+  removeCurrentWeaponFromInventory:removeCurrentWeaponFromInventory,botDropDescriptor:botDropDescriptor,
+  playerDropDescriptor:playerDropDescriptor,speakVamosLa:speakVamosLa,
+  get weaponDrops(){return weaponDrops;},get nearestDrop(){return nearestDrop;},
   get colliders(){return colliders;},get worldGroup(){return worldGroup;},
   pointBlocked:pointBlocked,segmentBlocked:segmentBlocked,findPath:findPath,
   blockingTop:blockingTop,groundHeightAt:groundHeightAt,collideCircle:collideCircle,
@@ -6345,6 +6657,10 @@ window.__tahaddi={
   get cursorHidden(){return document.body.classList.contains('cursor-hidden');},
   get spawnInfo(){return{zone:spawnInfo.zone,swapped:spawnInfo.swapped,side:spawnInfo.side};},
   get nades(){return{he:player.nades.he,flash:player.nades.flash,smoke:player.nades.smoke};},
+  get drops(){return weaponDrops.map(function(d){return{id:d.id,weaponId:d.weaponId,ammo:d.ammo,x:d.x,y:d.y,z:d.z};});},
+  get nearestDrop(){return nearestDrop?{id:nearestDrop.id,weaponId:nearestDrop.weaponId,ammo:nearestDrop.ammo}:null;},
+  tryPickupWeapon:tryPickupWeapon,dropCurrentWeapon:dropCurrentWeapon,
+  spawnWeaponDrop:spawnWeaponDrop,clearWeaponDrops:clearWeaponDrops,
   get teamSize(){return teamSize;},
   get teamLabel(){return teamLabel();},
   setTeamSize:setTeamSize,
@@ -6398,8 +6714,8 @@ window.__tahaddi={
 };
 })();
 </script>
-<script src="enhancements.js?v=20261217c"></script>
-<script src="online.js?v=20261217c"></script>
+<script src="enhancements.js?v=20261218a"></script>
+<script src="online.js?v=20261218a"></script>
 <script>
 /* Fallback: o botão online nunca some; se online.js falhar/atrasar, avisa e tenta de novo. */
 (function(){var b=document.getElementById('btnOnline');if(!b)return;b.style.display='';

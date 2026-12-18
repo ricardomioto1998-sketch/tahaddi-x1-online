@@ -30,6 +30,51 @@ const MODES = ['amigos', 'bots'];
 const DIFFS = ['facil', 'normal', 'dificil', 'lenda'];
 const SIZES = [1, 4, 5, 6]; // jogadores por time: X1, 4x4, 5x5, 6x6
 const TEAMS = ['insurgentes', 'militares'];
+/* loot: armas que podem dropar (sem faca) e tamanho do pente p/ clampar munição */
+const DROP_WEAPONS = {
+  glock: 20, usp: 12, p250: 13, deagle: 7, nova: 6, xm: 7, mp5: 30,
+  p90: 50, galil: 30, ak: 30, m4: 30, scout: 10, awp: 5
+};
+const MAX_DROPS = 48;
+const PICKUP_RANGE = 4.2; // tolerância p/ state a ~15Hz
+function cleanDrop(desc) {
+  if (!desc || typeof desc !== 'object') return null;
+  const weaponId = String(desc.weaponId || desc.weapon || '');
+  if (!(weaponId in DROP_WEAPONS)) return null;
+  const x = Number(desc.x), y = Number(desc.y), z = Number(desc.z);
+  if (![x, z].every(Number.isFinite)) return null;
+  if (Math.abs(x) > 64 || Math.abs(z) > 64) return null;
+  const ammoN = Math.round(Number(desc.ammo));
+  return {
+    weaponId,
+    ammo: Number.isFinite(ammoN) ? Math.max(0, Math.min(DROP_WEAPONS[weaponId], ammoN)) : DROP_WEAPONS[weaponId],
+    x, y: Number.isFinite(y) ? Math.max(0, Math.min(30, y)) : 0, z,
+    yaw: Number.isFinite(Number(desc.yaw)) ? Number(desc.yaw) : 0
+  };
+}
+function publicDrop(d) {
+  return { id: d.id, weaponId: d.weaponId, ammo: d.ammo, x: d.x, y: d.y, z: d.z, yaw: d.yaw, source: d.source };
+}
+function spawnRoomDrop(room, desc, source, fromId) {
+  const clean = cleanDrop(desc);
+  if (!clean) return null;
+  if (room.drops.size >= MAX_DROPS) {
+    const oldest = room.drops.keys().next().value;
+    room.drops.delete(oldest);
+    broadcast(room, { type: 'dropRemoved', dropId: oldest });
+  }
+  const drop = { id: 'srv-' + (++room.dropSeq), ...clean, source: source || 'death', fromId: fromId || null };
+  room.drops.set(drop.id, drop);
+  broadcast(room, { type: 'dropSpawn', drop: publicDrop(drop), fromId: drop.fromId, source: drop.source });
+  return drop;
+}
+function clearRoomDrops(room, notify) {
+  if (!room.drops) room.drops = new Map();
+  const had = room.drops.size > 0;
+  room.drops.clear();
+  room.deathDrops = new Set();
+  if (notify && had) broadcast(room, { type: 'dropClear' });
+}
 function validSize(v) {
   const n = parseInt(v, 10);
   return SIZES.includes(n) ? n : 5;
@@ -171,6 +216,7 @@ function makeRoom(opts) {
     size: validSize(opts.size),
     phase: 'lobby', round: 1, score: { insurgentes: 0, militares: 0 },
     spawnOffset: 0, players: new Map(), botAlive: {}, timer: null, phaseEndsAt: 0,
+    drops: new Map(), dropSeq: 0, deathDrops: new Set(),
     defaults: opts.persistent ? {
       mode: MODES.includes(opts.mode) ? opts.mode : 'bots',
       map: MAPS.includes(opts.map) ? opts.map : 'alhajar',
@@ -187,6 +233,7 @@ function resetPersistentRoom(room) {
   room.score = { insurgentes: 0, militares: 0 };
   room.spawnOffset = 0;
   room.botAlive = {};
+  clearRoomDrops(room, false);
   room.phaseEndsAt = 0;
   if (room.players.size === 0) room.hostId = null;
   if (room.defaults && room.players.size === 0) {
@@ -230,6 +277,7 @@ function setPhase(room, phase, seconds) {
   }
 }
 function resetAlive(room) {
+  clearRoomDrops(room, true); // loot some ao virar a rodada
   for (const p of room.players.values()) { p.alive = true; p.hp = 100; p.ready = false; }
   room.botAlive = {};
   for (const c of botChars(room)) room.botAlive[c] = true;
@@ -255,6 +303,7 @@ function startLive(room) {
 }
 function endRound(room, winnerTeam, reason) {
   if (room.phase !== 'live') return;
+  clearRoomDrops(room, true); // fim da rodada: drops somem
   if (winnerTeam) room.score[winnerTeam]++;
   broadcast(room, { type: 'roundEnd', winnerTeam, reason: reason || '', score: room.score, round: room.round });
   setPhase(room, 'over', OVER_SECONDS);
@@ -318,7 +367,8 @@ wss.on('connection', (ws) => {
   const player = {
     id: crypto.randomUUID(), ws, room: null, name: 'Jogador',
     team: 'insurgentes', char: 'desert', ready: false, alive: true, hp: 100,
-    lastHitAt: 0, lastVoiceAt: 0, voiceBytesWindow: 0, voiceWindowStart: 0
+    lastHitAt: 0, lastVoiceAt: 0, voiceBytesWindow: 0, voiceWindowStart: 0,
+    pos: null, lastDropAt: 0, lastPickupAt: 0
   };
   send(ws, { type: 'welcome', id: player.id });
   send(ws, { type: 'roomList', rooms: publicRoomList() });
@@ -445,6 +495,9 @@ wss.on('connection', (ws) => {
         if (!room) return;
         if (typeof msg.hp === 'number') player.hp = Math.max(0, Math.min(100, msg.hp));
         if (typeof msg.alive === 'boolean') player.alive = msg.alive;
+        if (msg.pos && [msg.pos.x, msg.pos.y, msg.pos.z].every(Number.isFinite)) {
+          player.pos = { x: msg.pos.x, y: msg.pos.y, z: msg.pos.z };
+        }
         broadcast(room, {
           type: 'state', id: player.id, char: player.char, team: player.team,
           pos: msg.pos, yaw: msg.yaw, pitch: msg.pitch, hp: player.hp,
@@ -499,8 +552,15 @@ wss.on('connection', (ws) => {
         const victimChar = String(msg.victimChar || '');
         if (!CHARACTERS[victimChar]) return;
         const victim = [...room.players.values()].find(p => p.char === victimChar);
+        const wasAlive = victim ? victim.alive : !!room.botAlive[victimChar];
         if (victim) { victim.alive = false; victim.hp = 0; }
         else room.botAlive[victimChar] = false;
+        // loot da morte: só na transição vivo->morto, uma vez por rodada
+        const deathKey = room.round + ':' + victimChar;
+        if (wasAlive && room.phase === 'live' && msg.drop && !room.deathDrops.has(deathKey)) {
+          room.deathDrops.add(deathKey);
+          spawnRoomDrop(room, msg.drop, 'death', victim ? victim.id : player.id);
+        }
         broadcast(room, {
           type: 'death', victimChar,
           attackerChar: String(msg.attackerChar || ''),
@@ -508,6 +568,45 @@ wss.on('connection', (ws) => {
           weaponName: String(msg.weaponName || '').slice(0, 24)
         });
         checkRoundEnd(room);
+        break;
+      }
+      case 'dropRequest': {
+        // dropar a arma atual (tecla X): servidor cria e avisa todos;
+        // o cliente só tira do inventário ao receber o dropSpawn (ack)
+        if (!room || room.phase !== 'live' || !player.alive) return;
+        const nowD = Date.now();
+        if (nowD - player.lastDropAt < 350) return;
+        const clean = cleanDrop(msg.drop);
+        if (!clean) return;
+        if (player.pos && Math.hypot(clean.x - player.pos.x, clean.z - player.pos.z) > 4) return;
+        player.lastDropAt = nowD;
+        spawnRoomDrop(room, clean, 'manual', player.id);
+        break;
+      }
+      case 'pickupRequest': {
+        // pegar loot (tecla E): o servidor é o dono do registro;
+        // quem pedir primeiro leva, o segundo encontra o drop já removido
+        if (!room || room.phase !== 'live' || !player.alive) return;
+        const nowP = Date.now();
+        if (nowP - player.lastPickupAt < 200) return;
+        player.lastPickupAt = nowP;
+        const dropId = String(msg.dropId || '');
+        const drop = room.drops.get(dropId);
+        if (!drop) { send(ws, { type: 'pickupDenied', dropId }); return; }
+        const px = player.pos ? player.pos.x : Number(msg.x);
+        const pz = player.pos ? player.pos.z : Number(msg.z);
+        if (![px, pz].every(Number.isFinite) ||
+            Math.hypot(drop.x - px, drop.z - pz) > PICKUP_RANGE) {
+          send(ws, { type: 'pickupDenied', dropId }); return;
+        }
+        room.drops.delete(dropId); // atômico: sem duplicar
+        broadcast(room, { type: 'dropRemoved', dropId });
+        send(ws, { type: 'pickupGrant', drop: publicDrop(drop) });
+        // arma trocada do mesmo slot dropa no lugar
+        if (msg.swap) {
+          const swap = cleanDrop({ ...msg.swap, x: drop.x + 0.7, y: drop.y, z: drop.z + 0.4, yaw: drop.yaw + 0.8 });
+          if (swap) spawnRoomDrop(room, swap, 'swap', player.id);
+        }
         break;
       }
       case 'roundClaim': {

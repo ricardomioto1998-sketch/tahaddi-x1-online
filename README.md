@@ -47,9 +47,11 @@ O primeiro jogador a entrar numa sala vazia vira o dono dela.
 - **Mira configurável** nas configurações: ponto, bolinha ou cruz; branca, azul, vermelha ou verde (salva a preferência)
 - Mais sons: tiros por arma, recarga, passos, impacto, cápsula, ricochete, granadas, hitmarker e rodada
 - **Microfone da equipe:** segure a tecla **K** para falar só com o seu time (pede permissão do microfone; mudo por padrão)
+- **Voz do respawn:** quando o tempo de compra acaba e a rodada libera, uma voz fala **"Vamos lá!"** (uma vez por rodada)
+- **Loot de armas:** quem morre **dropa a arma no chão** com a munição que tinha; chegue perto (aparece a letra **E** sobre a arma) e aperte **E** para pegar — troca pela sua do mesmo tipo, que dropa no lugar. Tecla **X** dropa a arma atual (a faca não dropa). No celular aparece o botão **PEGAR**. Drops somem no fim da rodada e, no online, o servidor valida cada drop/pickup para ninguém duplicar arma
 - 12 personagens: Insurgentes (Desert, Shadow, Nomad, Viper, Scorpion, Dune) x Militares (Falcon, Valkyrie, Ghost, Rhino, Sniper, Atlas) — no 5x5 os dois extras ficam de fora; no 6x6 entram todos
 - Compra de **15 segundos** com **$800** no início e economia por rodada (vitória, derrota e eliminação pagam)
-- Mercado na tecla **B**, em abas: Pistolas | SMG/Fuzis | Snipers | Equipamentos
+- A **loja abre sozinha** no início de cada rodada, já na aba **Pistolas** (slot 2) em destaque — todo mundo começa só com a faca (slot 1) e $800, então compre a pistola antes de sair. Tecla **B** fecha/reabre; abas: Pistolas | SMG/Escopetas | Fuzis | Snipers | Equipamentos
 - Colete e capacete com durabilidade (quebram), **headshot mata com 1 tiro**
 - Granadas HE, flash e fumaça; spawns trocam de lado a cada rodada; **primeiro a 6 rodadas** vence
 - PC: tela cheia com o mouse preso dentro do jogo (Esc pausa). Celular: controles na tela (analógico, atirar, mirar)
@@ -136,7 +138,7 @@ tahaddi-x1-online-pacote/
 ## Identidade e armas
 
 - Nome do jogo: **TAHADDI** (sem X1), com a logo do escudo dourado em `public/tahaddi-logo.png` e favicon em `public/favicon.png`.
-- Todo mundo começa **só com a faca**. Compre pistola/armas no mercado se quiser.
+- Todo mundo começa **só com a faca** (slot 1), mas a loja abre automaticamente na fase de compra já mostrando as pistolas (slot 2) e o resto das armas.
 - Slots por número: **1 faca · 2 pistola · 3 SMG/escopeta · 4 fuzil · 5 sniper**. Scroll do mouse e Q também alternam.
 - Faca: clique de perto, dano alto, som/animação de corte e correr mais rápido com ela na mão.
 - Pistolas diferentes: Glock automática, USP precisa, P250 equilibrada e Desert Eagle forte/lenta. Cada arma tem som próprio.

@@ -21,6 +21,8 @@
   var lastBotsSent = 0;
   var deathSentFor = {};    // char -> round já avisado
   var applyingRemoteGrenade = false;
+  var pendingDrop = false;    // X aguardando ack do servidor
+  var pendingPickup = null;   // id do drop aguardando grant
 
   /* ---------------- UI ---------------- */
   var css = document.createElement('style');
@@ -575,6 +577,8 @@
     if (!me) return;
     inMatch = true;
     deathSentFor = {};
+    pendingDrop = false; pendingPickup = null;
+    if (B.clearWeaponDrops) B.clearWeaponDrops();
     remoteTargets = {};
     window.__onlineSpawnOffset = msg.spawnOffset;
     B.selMap = msg.map;
@@ -595,6 +599,10 @@
       sizeLabel(msg.size || 5) + (isHost ? ' · VOCÊ É O DONO' : '');
     if (B.setTeamSize) B.setTeamSize(msg.size || 5, me.char, humanChars());
     B.startMatch();
+    // loja abre sozinha no respawn, já nas pistolas: se algo escondeu o
+    // menu, reabre (startMatch já entra em fase de compra)
+    var bm = document.getElementById('buyMenu');
+    if (B.phase === 'buy' && bm && bm.classList.contains('hidden') && B.openBuyMenu) B.openBuyMenu();
     applyAssignments();
   }
 
@@ -636,7 +644,7 @@
           bypass.begin = true;
           B.beginRound(false);
           bypass.begin = false;
-        } else if (msg.phase === 'buy' && B.phase === 'over') {
+        } else if (msg.phase === 'buy' && B.phase !== 'buy') {
           bypass.after = true;
           B.afterRoundOver();
           bypass.after = false;
@@ -657,6 +665,7 @@
         B.afterRoundOver(); // mostra a tela de vitória/derrota do jogo
         bypass.after = false;
         inMatch = false;
+        if (B.clearWeaponDrops) B.clearWeaponDrops();
         hud.style.display = 'none';
         setTimeout(function () {
           ui.style.display = 'flex';
@@ -729,6 +738,39 @@
         if (inMatch && msg.data) playVoiceChunk(msg.data, msg.sampleRate, msg.fromName);
         break;
       }
+      case 'dropSpawn': {
+        // loot sincronizado: o servidor é o dono do registro de drops
+        if (!inMatch || !msg.drop || !B.spawnWeaponDrop) break;
+        B.spawnWeaponDrop(msg.drop);
+        if (msg.source === 'manual' && msg.fromId === myId) {
+          pendingDrop = false;
+          if (B.player.current === msg.drop.weaponId && B.removeCurrentWeaponFromInventory) {
+            B.removeCurrentWeaponFromInventory();
+          }
+          if (B.SFX.dropWeapon) B.SFX.dropWeapon();
+          B.showToast('DROPOU ' + (B.WEAPON_CATALOG[msg.drop.weaponId] || {}).name + ' · [E] PARA PEGAR DE VOLTA');
+        }
+        break;
+      }
+      case 'dropRemoved':
+        if (B.removeWeaponDrop) B.removeWeaponDrop(msg.dropId);
+        break;
+      case 'dropClear':
+        if (B.clearWeaponDrops) B.clearWeaponDrops();
+        break;
+      case 'pickupGrant': {
+        pendingPickup = null;
+        if (!inMatch || !msg.drop) break;
+        if (B.removeWeaponDrop) B.removeWeaponDrop(msg.drop.id);
+        if (B.applyPickedWeapon) B.applyPickedWeapon(msg.drop.weaponId, msg.drop.ammo);
+        break;
+      }
+      case 'pickupDenied':
+        if (pendingPickup === msg.dropId) {
+          pendingPickup = null;
+          B.showToast('ESSA ARMA JÁ FOI PEGA');
+        }
+        break;
       case 'death': {
         if (!inMatch) break;
         var victim = B.fighterByChar(msg.victimChar);
@@ -752,7 +794,7 @@
   /* ---------------- Hooks no jogo base ---------------- */
   var bypassDamage = false;
 
-  function sendDeath(victimChar, opts) {
+  function sendDeath(victimChar, opts, dropDesc) {
     opts = opts || {};
     var key = victimChar + ':' + B.roundNum;
     if (deathSentFor[key]) return;
@@ -764,7 +806,8 @@
     } else if (opts.attackerFighter) attackerChar = opts.attackerFighter.cfg.id;
     send({
       type: 'death', victimChar: victimChar, attackerChar: attackerChar,
-      zone: opts.zone || 'chest', weaponName: opts.weaponName || ''
+      zone: opts.zone || 'chest', weaponName: opts.weaponName || '',
+      drop: dropDesc || null // loot: servidor cria o drop no chão p/ todos
     });
   }
 
@@ -865,6 +908,8 @@
     openBuyPhase: function () {
       if (!inMatch) return;
       deathSentFor = {};
+      pendingDrop = false; pendingPickup = null;
+      if (B.clearWeaponDrops) B.clearWeaponDrops();
       setTimeout(applyAssignments, 0);
     },
     checkRoundEnd: function () {
@@ -912,12 +957,37 @@
     },
     killFighter: function (f, opts) {
       if (!inMatch) return;
-      if (!f.onlineRemote) sendDeath(f.cfg.id, opts); // bot meu / alvo local
+      // bot meu / alvo local: avisa a morte com o loot que ele dropa
+      if (!f.onlineRemote) sendDeath(f.cfg.id, opts, B.botDropDescriptor ? B.botDropDescriptor(f) : null);
     },
     killPlayer: function (opts) {
       if (!inMatch) return;
       var me = myPlayer();
-      sendDeath(me ? me.char : B.selChar, opts);
+      sendDeath(me ? me.char : B.selChar, opts, B.playerDropDescriptor ? B.playerDropDescriptor() : null);
+    },
+    /* ---- loot online: servidor valida/autoriza (sem duplicar) ---- */
+    onlineDrops: function () { return inMatch; },
+    dropRequest: function (desc) {
+      if (!inMatch) return false;
+      if (pendingDrop) return true;
+      pendingDrop = true;
+      setTimeout(function () { pendingDrop = false; }, 1200);
+      send({ type: 'dropRequest', drop: desc });
+      return true;
+    },
+    pickupRequest: function (drop) {
+      if (!inMatch) return false;
+      if (pendingPickup) return true;
+      pendingPickup = drop.id;
+      setTimeout(function () { if (pendingPickup === drop.id) pendingPickup = null; }, 1500);
+      var w = B.WEAPON_CATALOG[drop.weaponId];
+      var oldId = w && B.player.slots ? B.player.slots[w.slotNum] : null;
+      send({
+        type: 'pickupRequest', dropId: drop.id,
+        x: B.player.pos.x, z: B.player.pos.z,
+        swap: oldId ? { weaponId: oldId, ammo: B.player.ammo[oldId] } : null
+      });
+      return true;
     }
   };
 

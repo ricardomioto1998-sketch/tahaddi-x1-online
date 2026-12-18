@@ -5403,7 +5403,7 @@ function botSteer(f,wish,dt){
   return out;
 }
 function updateBot(f,dt){if(!f.active)return;if(window.__OH&&window.__OH.updateBot&&window.__OH.updateBot(f,dt))return;
-  var diff=botDiff(f),g=f.model.group;
+  var diff=botDiff(f),brain=botBrain(f),g=f.model.group;
   if(!f.alive){
     f.deadT+=dt;
     var fall=clamp(f.deadT*2.6,0,1);

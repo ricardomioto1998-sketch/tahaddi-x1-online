@@ -35,6 +35,10 @@ const DROP_WEAPONS = {
   glock: 20, usp: 12, p250: 13, deagle: 7, nova: 6, xm: 7, mp5: 30,
   p90: 50, galil: 30, ak: 30, m4: 30, scout: 10, awp: 5
 };
+const DROP_SLOTS = { // slot de cada arma: swap só vale dentro do mesmo slot
+  glock: 2, usp: 2, p250: 2, deagle: 2, mp5: 3, p90: 3, nova: 3, xm: 3,
+  galil: 4, ak: 4, m4: 4, scout: 5, awp: 5
+};
 const MAX_DROPS = 48;
 const PICKUP_RANGE = 4.2; // tolerância p/ state a ~15Hz
 function cleanDrop(desc) {
@@ -558,8 +562,14 @@ wss.on('connection', (ws) => {
         // loot da morte: só na transição vivo->morto, uma vez por rodada
         const deathKey = room.round + ':' + victimChar;
         if (wasAlive && room.phase === 'live' && msg.drop && !room.deathDrops.has(deathKey)) {
-          room.deathDrops.add(deathKey);
-          spawnRoomDrop(room, msg.drop, 'death', victim ? victim.id : player.id);
+          // humano: o loot cai onde o corpo caiu (posição conhecida do servidor)
+          const dc = cleanDrop(msg.drop);
+          const nearBody = !victim || !victim.pos || !dc ||
+            Math.hypot(dc.x - victim.pos.x, dc.z - victim.pos.z) <= 7;
+          if (dc && nearBody) {
+            room.deathDrops.add(deathKey);
+            spawnRoomDrop(room, dc, 'death', victim ? victim.id : player.id);
+          }
         }
         broadcast(room, {
           type: 'death', victimChar,
@@ -602,8 +612,9 @@ wss.on('connection', (ws) => {
         room.drops.delete(dropId); // atômico: sem duplicar
         broadcast(room, { type: 'dropRemoved', dropId });
         send(ws, { type: 'pickupGrant', drop: publicDrop(drop) });
-        // arma trocada do mesmo slot dropa no lugar
-        if (msg.swap) {
+        // arma trocada do mesmo slot dropa no lugar (slot diferente = recusa:
+        // ninguém "troca" uma AK por uma AWP que não tinha)
+        if (msg.swap && DROP_SLOTS[String(msg.swap.weaponId || '')] === DROP_SLOTS[drop.weaponId]) {
           const swap = cleanDrop({ ...msg.swap, x: drop.x + 0.7, y: drop.y, z: drop.z + 0.4, yaw: drop.yaw + 0.8 });
           if (swap) spawnRoomDrop(room, swap, 'swap', player.id);
         }

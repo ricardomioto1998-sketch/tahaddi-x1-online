@@ -59,6 +59,15 @@
     '.charPick button{padding:7px 10px;border-radius:7px;border:1px solid #4a4438;background:#1b1c20;color:#f2ead8;cursor:pointer;font-family:inherit;font-weight:700}',
     '.charPick button.sel{background:#C99A50;color:#101113}',
     '.charPick button:disabled{opacity:.35;cursor:not-allowed}',
+    '.oCharGrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px}',
+    '@media(max-width:560px){.oCharGrid{grid-template-columns:repeat(3,1fr)}}',
+    '.oCharCard{border:2px solid #4a4438;border-radius:10px;background:radial-gradient(75% 55% at 50% 30%,rgba(201,154,80,.18),rgba(16,17,19,.9) 78%);padding:6px 2px 5px;text-align:center;color:#f2ead8;cursor:pointer;min-width:0}',
+    '.oCharCard .fig{height:86px}.oCharCard .fig svg{height:100%;display:block;margin:0 auto;overflow:visible}',
+    '.oCharCard .nm{font-family:Oswald,sans-serif;font-size:13px;font-weight:700;letter-spacing:.06em;color:#fff;overflow:hidden;text-overflow:ellipsis}',
+    '.oCharCard.sel{border-color:#f0cd8a;background:radial-gradient(75% 55% at 50% 30%,rgba(201,154,80,.45),rgba(16,17,19,.95) 78%)}',
+    '.oCharCard.sel .nm{color:#f0cd8a}',
+    '.oCharCard:disabled{opacity:.35;cursor:not-allowed}',
+    '.oTeamLab{font-family:Oswald,sans-serif;font-size:12px;letter-spacing:.26em;color:#f0cd8a;font-weight:700;margin:10px 2px 2px}',
     '#oRoomList{display:flex;flex-direction:column;gap:7px;max-height:300px;overflow:auto;margin-top:4px}',
     '.roomRow{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid #4a4438;border-radius:10px;background:rgba(255,255,255,.045)}',
     '.roomRow .rMain{flex:1;min-width:0}.roomRow .rName{font-family:Oswald,sans-serif;font-size:18px;letter-spacing:.05em;color:#f0cd8a}',
@@ -83,12 +92,10 @@
     '<div id="onlineHome">' +
       '<label>SEU NOME</label><input id="oName" maxlength="18" placeholder="Ex.: Ricardo">' +
       '<div class="oRow"><div><label>TIME</label><select id="oTeam">' +
-        '<option value="insurgentes">Insurgentes</option><option value="militares">Militares</option></select></div>' +
-      '<div><label>PERSONAGEM</label><div style="display:flex;gap:6px;align-items:stretch">' +
-        '<button type="button" id="oCharPrev" style="flex:0 0 44px;font-size:24px;border-radius:8px;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;cursor:pointer">‹</button>' +
-        '<div id="oCharStage" style="flex:1;text-align:center;border:1px solid rgba(201,154,80,.55);border-radius:10px;padding:8px 4px"></div>' +
-        '<button type="button" id="oCharNext" style="flex:0 0 44px;font-size:24px;border-radius:8px;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;cursor:pointer">›</button></div>' +
+        '<option value="insurgentes">Terroristas</option><option value="militares">Militares</option></select></div>' +
+      '<div><label>PERSONAGEM — CLIQUE PARA ESCOLHER</label>' +
         '<input type="hidden" id="oChar"></div></div>' +
+      '<div id="oCharGrid"></div>' +
       '<label>SALAS ABERTAS — ENTRE DIRETO</label>' +
       '<div id="oConnStatus" class="sub">Conectando ao servidor…</div>' +
       '<div id="oRoomList">' + [1,2,3,4,5,6].map(function(n){return '<div class="roomRow"><div class="rMain"><div class="rName">Sala '+n+'</div><div class="rMeta">Carregando jogadores…</div></div><button type="button" class="rJoin" disabled>ENTRAR</button></div>';}).join('') + '</div>' +
@@ -105,7 +112,7 @@
         '<option value="private">Privada (só com o código)</option></select></div></div>' +
       '<label>DIFICULDADE DOS BOTS</label><select id="oDiff">' +
         '<option value="facil">Fácil</option><option value="normal" selected>Normal</option>' +
-        '<option value="dificil">Difícil</option><option value="lenda">Lenda</option></select>' +
+        '<option value="dificil">Difícil</option><option value="insano">Insano</option></select>' +
       '<button class="oBtn" id="oCreate">CRIAR SALA</button>' +
       '<label style="margin-top:18px">JÁ TEM UM CÓDIGO?</label>' +
       '<div class="oRow"><input id="oCode" maxlength="6" placeholder="CÓDIGO" style="text-transform:uppercase;letter-spacing:.3em;text-align:center">' +
@@ -117,14 +124,10 @@
       '<div id="roomCode">------</div>' +
       '<button class="oBtn sec" id="oCopy">COPIAR LINK COM O CÓDIGO</button>' +
       '<div id="lobbyInfo" class="sub" style="text-align:center;margin-top:10px"></div>' +
-      '<div class="teamCols"><div class="teamBox"><h3>INSURGENTES</h3><div id="teamIns"></div></div>' +
+      '<div class="teamCols"><div class="teamBox"><h3>TERRORISTAS</h3><div id="teamIns"></div></div>' +
       '<div class="teamBox"><h3>MILITARES</h3><div id="teamMil"></div></div></div>' +
-      '<label>TROCAR DE TIME / PERSONAGEM</label>' +
-      '<div style="display:flex;gap:6px;align-items:center;margin:4px 0">' +
-      '<button type="button" id="lCharPrev" style="flex:0 0 44px;font-size:24px;padding:8px 0;border-radius:8px;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;cursor:pointer">‹</button>' +
-      '<div id="lCharStage" style="flex:1;text-align:center;font-family:Oswald,sans-serif;font-size:20px;letter-spacing:.08em"></div>' +
-      '<button type="button" id="lCharNext" style="flex:0 0 44px;font-size:24px;padding:8px 0;border-radius:8px;border:1px solid #C99A50;background:rgba(201,154,80,.16);color:#f0cd8a;cursor:pointer">›</button></div>' +
-      '<div class="charPick" id="charPick"></div>' +
+      '<label>TROCAR DE TIME / PERSONAGEM — CLIQUE PARA ESCOLHER</label>' +
+      '<div id="charPick"></div>' +
       '<div id="hostControls">' +
         '<div class="oRow"><div><label>MODO</label><select id="lMode">' +
           '<option value="bots">Multiplayer com bots</option><option value="amigos">Só amigos (sem bots)</option></select></div>' +
@@ -134,7 +137,7 @@
           '<option value="1">X1 (1x1)</option><option value="4">4x4</option>' +
           '<option value="5">5x5</option><option value="6">6x6</option></select></div>' +
         '<div><label>DIFICULDADE DOS BOTS</label><select id="lDiff"><option value="facil">Fácil</option>' +
-          '<option value="normal">Normal</option><option value="dificil">Difícil</option><option value="lenda">Lenda</option></select></div></div>' +
+          '<option value="normal">Normal</option><option value="dificil">Difícil</option><option value="insano">Insano</option></select></div></div>' +
         '<button class="oBtn" id="oStart">COMEÇAR A PARTIDA</button>' +
       '</div>' +
       '<div id="waitHost" class="sub" style="text-align:center;margin-top:12px">Esperando o dono da sala começar…</div>' +
@@ -150,33 +153,48 @@
   function $(id) { return document.getElementById(id); }
   function err(msg) { $('onlineErr').textContent = msg || ''; }
 
-  var oCharIdx = 0;
-  function hex(n) { return '#' + n.toString(16).padStart(6, '0'); }
+  function teamDisplayName(team) {
+    return (B.TEAMS && B.TEAMS[team] && B.TEAMS[team].name) ||
+      (team === 'insurgentes' ? 'TERRORISTAS' : 'MILITARES');
+  }
+  function charCardHtml(c, sel, dis) {
+    return '<button type="button" class="oCharCard' + (sel ? ' sel' : '') + '" data-char="' + c.id +
+      '" data-team="' + c.team + '"' + (dis ? ' disabled' : '') + ' aria-pressed="' + !!sel + '">' +
+      '<div class="fig">' + (B.charFigureSVG ? B.charFigureSVG(c) : '') + '</div>' +
+      '<div class="nm">' + c.name + '</div></button>';
+  }
   function fillChars() {
     var team = $('oTeam').value;
-    var chars = B.CHARACTERS.filter(function (c) { return c.team === team; });
-    oCharIdx = ((oCharIdx % chars.length) + chars.length) % chars.length;
-    var c = chars[oCharIdx];
-    $('oChar').value = c.id;
-    $('oCharStage').innerHTML =
-      '<div style="width:118px;height:178px;margin:0 auto;filter:drop-shadow(0 10px 10px rgba(0,0,0,.55))">' +
-        (B.charFigureSVG ? B.charFigureSVG(c) : '') + '</div>' +
-      '<div style="font-family:Oswald,sans-serif;font-size:21px;letter-spacing:.1em">' + c.name + '</div>' +
-      '<div style="color:#B7B5AC;font-size:14px">' + c.desc + ' · ' + (oCharIdx + 1) + '/' + chars.length + '</div>';
-    /* sincroniza o carrossel do menu solo */
-    B.selTeam = team; B.selChar = c.id;
+    var current = $('oChar').value;
+    var cur = B.CHARACTERS.filter(function (c) { return c.id === current; })[0];
+    if (!cur || cur.team !== team) {
+      cur = B.CHARACTERS.filter(function (c) { return c.team === team; })[0];
+      $('oChar').value = cur.id;
+    }
+    $('oCharGrid').innerHTML = ['insurgentes', 'militares'].map(function (t) {
+      return '<div class="oTeamLab">' + teamDisplayName(t) + '</div><div class="oCharGrid">' +
+        B.CHARACTERS.filter(function (c) { return c.team === t; })
+          .map(function (c) { return charCardHtml(c, c.id === $('oChar').value, false); }).join('') +
+        '</div>';
+    }).join('');
+    Array.prototype.forEach.call($('oCharGrid').querySelectorAll('.oCharCard'), function (card) {
+      card.addEventListener('click', function () {
+        $('oTeam').value = card.getAttribute('data-team');
+        $('oChar').value = card.getAttribute('data-char');
+        fillChars();
+      });
+    });
+    /* sincroniza a escolha do menu solo */
+    B.selTeam = $('oTeam').value; B.selChar = $('oChar').value;
     document.querySelectorAll('.teamBtn').forEach(function (b) {
-      b.classList.toggle('sel', b.getAttribute('data-team') === team);
+      b.classList.toggle('sel', b.getAttribute('data-team') === B.selTeam);
     });
     B.renderCharGrid();
   }
-  $('oCharPrev').addEventListener('click', function () { oCharIdx--; fillChars(); });
-  $('oCharNext').addEventListener('click', function () { oCharIdx++; fillChars(); });
   window.__tahaddiOnlineCharSync = function (team, charId) {
     if ($('oTeam').value !== team) $('oTeam').value = team;
-    var chars = B.CHARACTERS.filter(function (c) { return c.team === team; });
-    var i = chars.findIndex(function (c) { return c.id === charId; });
-    if (i >= 0) { oCharIdx = i; fillChars(); }
+    if (charId) $('oChar').value = charId;
+    fillChars();
   };
   $('oTeam').addEventListener('change', fillChars);
   fillChars();
@@ -188,10 +206,12 @@
   } catch (e) { /* sem localStorage */ }
 
   /* ---------------- Conexão ---------------- */
+  var reconnectTimer = null;
+  var reconnectInfo = null;
   function connect(cb) {
-    if (ws && ws.readyState === 1) { cb(); return; }
-    if (ws && ws.readyState === 0) { connectCbs.push(cb); return; }
-    connectCbs.push(cb);
+    if (ws && ws.readyState === 1) { if (cb) cb(); return; }
+    if (ws && ws.readyState === 0) { if (cb) connectCbs.push(cb); return; }
+    if (cb) connectCbs.push(cb);
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     ws = new WebSocket(proto + location.host);
     ws.onopen = function () {
@@ -205,10 +225,36 @@
       handle(msg);
     };
     ws.onclose = function () {
-      if (inMatch) B.showToast('CONEXÃO COM O SERVIDOR CAIU');
-      else if (room) err('Conexão com o servidor caiu. Recarregue a página.');
+      ws = null;
+      var meBefore = myPlayer();
+      reconnectInfo = room && room.code ? {
+        code: room.code,
+        name: $('oName').value || (meBefore && meBefore.name) || 'Jogador',
+        team: meBefore ? meBefore.team : $('oTeam').value,
+        char: meBefore ? meBefore.char : $('oChar').value,
+        wasInMatch: inMatch
+      } : null;
+      if (inMatch) {
+        B.showToast('CONEXÃO COM O SERVIDOR CAIU — TENTANDO RECONECTAR…');
+        inMatch = false;
+        hud.style.display = 'none';
+      } else if (room) err('Conexão caiu — reconectando e voltando para a sala…');
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(function () {
+        connect(function () {
+          err('');
+          send({ type: 'listRooms' });
+          if (reconnectInfo) {
+            /* volta para a mesma sala: lobby ou partida em andamento */
+            send({
+              type: 'join', code: reconnectInfo.code, rejoin: true,
+              name: reconnectInfo.name, team: reconnectInfo.team, char: reconnectInfo.char
+            });
+          }
+        });
+      }, 1800);
     };
-    ws.onerror = function () { err('Não consegui conectar no servidor.'); };
+    ws.onerror = function () { try { ws.close(); } catch (e) {} };
   }
   function send(obj) {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
@@ -244,7 +290,7 @@
           (r.mode === 'amigos' ? 'Só amigos (sem bots)' : 'Com bots') + ' · Mapa ' + mapLabel(r.map) +
           '<br>' + (phaseLabel[r.phase] || r.phase) + ' · ' +
           (full ? 'sem vagas' : r.vacancies + (r.vacancies === 1 ? ' vaga' : ' vagas')) +
-          ' (Insurgentes ' + r.teamCounts.insurgentes + '/' + r.size +
+          ' (Terroristas ' + r.teamCounts.insurgentes + '/' + r.size +
           ' · Militares ' + r.teamCounts.militares + '/' + r.size + ')</div></div>' +
         '<button type="button" class="rJoin" data-code="' + esc(r.code) + '"' +
           (full || inMatchRoom ? ' disabled' : '') + '>' + btn + '</button></div>';
@@ -379,51 +425,24 @@
     }
     $('teamIns').innerHTML = rows('insurgentes');
     $('teamMil').innerHTML = rows('militares');
-    var me0 = myPlayer();
-    if (me0 && $('lCharStage')) {
-      var mc = B.charById(me0.char) || { name: charName(me0.char) };
-      $('lCharStage').innerHTML =
-        '<div style="width:92px;height:138px;margin:0 auto;filter:drop-shadow(0 8px 8px rgba(0,0,0,.55))">' +
-          (B.charFigureSVG ? B.charFigureSVG(mc) : '') + '</div>' +
-        '<div>' + mc.name + ' · ' + me0.team.toUpperCase() + '</div>';
-    }
     var taken = room.players.filter(function (p) { return p.id !== myId; }).map(function (p) { return p.char; });
     var me = myPlayer();
-    $('charPick').innerHTML = B.CHARACTERS.map(function (c) {
-      var teamFull = me && c.team !== me.team &&
-        room.players.filter(function (p) { return p.team === c.team; }).length >= size;
-      var dis = taken.indexOf(c.id) >= 0 || teamFull;
-      var sel = me && me.char === c.id;
-      return '<button data-char="' + c.id + '" data-team="' + c.team + '"' +
-        (dis ? ' disabled' : '') + (sel ? ' class="sel"' : '') + '>' + c.name + '</button>';
+    $('charPick').innerHTML = ['insurgentes', 'militares'].map(function (t) {
+      return '<div class="oTeamLab">' + teamDisplayName(t) + '</div><div class="oCharGrid">' +
+        B.CHARACTERS.filter(function (c) { return c.team === t; }).map(function (c) {
+          var teamFull = me && c.team !== me.team &&
+            room.players.filter(function (p) { return p.team === c.team; }).length >= size;
+          var dis = taken.indexOf(c.id) >= 0 || teamFull;
+          var sel = me && me.char === c.id;
+          return charCardHtml(c, sel, dis);
+        }).join('') + '</div>';
     }).join('');
-    Array.prototype.forEach.call($('charPick').querySelectorAll('button'), function (btn) {
+    Array.prototype.forEach.call($('charPick').querySelectorAll('.oCharCard'), function (btn) {
       btn.addEventListener('click', function () {
         send({ type: 'setChar', team: btn.getAttribute('data-team'), char: btn.getAttribute('data-char') });
       });
     });
   }
-
-  function cycleLobbyChar(dir) {
-    var me = myPlayer(); if (!me || !room) return;
-    var all = B.CHARACTERS;
-    var taken = room.players.filter(function (p) { return p.id !== myId; }).map(function (p) { return p.char; });
-    var idx = all.findIndex(function (c) { return c.id === me.char; });
-    var size = room.size || 5;
-    for (var step = 1; step <= all.length; step++) {
-      var cand = all[((idx + dir * step) % all.length + all.length) % all.length];
-      var teamFull = cand.team !== me.team &&
-        room.players.filter(function (p) { return p.team === cand.team; }).length >= size;
-      if (taken.indexOf(cand.id) < 0 && !teamFull) {
-        send({ type: 'setChar', team: cand.team, char: cand.id });
-        return;
-      }
-    }
-  }
-  document.addEventListener('click', function (e) {
-    if (e.target && e.target.id === 'lCharPrev') cycleLobbyChar(-1);
-    if (e.target && e.target.id === 'lCharNext') cycleLobbyChar(1);
-  });
 
   /* ---------------- Voz da equipe (segurar K) ---------------- */
   var voice = { stream: null, ctx: null, proc: null, src: null, talking: false, playAt: 0, denied: false };
@@ -599,6 +618,32 @@
       sizeLabel(msg.size || 5) + (isHost ? ' · VOCÊ É O DONO' : '');
     if (B.setTeamSize) B.setTeamSize(msg.size || 5, me.char, humanChars());
     B.startMatch();
+    if (msg.rejoin) {
+      reconnectInfo = null;
+      serverPhase = msg.phase || 'buy';
+      B.roundNum = msg.round || 1;
+      if (msg.score) {
+        B.score = {
+          me: msg.score[me.team] || 0,
+          enemy: msg.score[B.enemyTeam(me.team)] || 0
+        };
+      }
+      if (B.setupRoundPositions) B.setupRoundPositions();
+      if (msg.phase === 'live') {
+        bypass.begin = true;
+        B.beginRound(false);
+        bypass.begin = false;
+        B.showToast('RECONECTADO — VOCÊ VOLTOU PARA A PARTIDA');
+      } else if (msg.phase === 'over') {
+        B.phase = 'over';
+        var bm2 = document.getElementById('buyMenu');
+        if (bm2) bm2.classList.add('hidden');
+        B.showBanner('RECONECTADO', 'AGUARDANDO A PRÓXIMA RODADA…', 2200);
+      } else {
+        B.showToast('RECONECTADO — VOCÊ VOLTOU PARA A SALA');
+      }
+      B.updateHUD();
+    }
     // loja abre sozinha no respawn, já nas pistolas: se algo escondeu o
     // menu, reabre (startMatch já entra em fase de compra)
     var bm = document.getElementById('buyMenu');
@@ -617,8 +662,12 @@
     }
     if (typeof st.armor === 'number') f.armor = st.armor;
     if (typeof st.helmet === 'boolean') f.helmet = st.helmet;
-    B.drawTag(f.tag, f.cfg.name, Math.max(0, f.hp), f.team === B.selTeam);
-    B.updatePips();
+    var tagHp = Math.round(Math.max(0, f.hp));
+    if (f._tagHp !== tagHp || f._tagAlly !== (f.team === B.selTeam)) {
+      f._tagHp = tagHp; f._tagAlly = f.team === B.selTeam;
+      B.drawTag(f.tag, f.cfg.name, tagHp, f._tagAlly);
+      B.updatePips();
+    }
   }
 
   function handle(msg) {
@@ -629,17 +678,43 @@
         var st2 = $('oConnStatus'); if (st2) st2.textContent = 'Conectado — salas abertas em tempo real:';
         renderRoomList();
         break;
-      case 'joined': myId = msg.id; err(''); break;
-      case 'error': err(msg.message); break;
+      case 'joined': myId = msg.id; err(''); if (!inMatch) reconnectInfo = null; break;
+      case 'error':
+        err(msg.message);
+        if (reconnectInfo && !inMatch) {
+          reconnectInfo = null;
+          room = null;
+          if (B.quitToMenu) B.quitToMenu();
+          hud.style.display = 'none';
+          ui.style.display = 'flex';
+          send({ type: 'listRooms' });
+        }
+        break;
       case 'lobby':
         room = msg;
         isHost = msg.hostId === myId;
         if (!inMatch) renderLobby();
+        else applyAssignments();
+        break;
+      case 'hostChange':
+        if (room) { room.hostId = msg.hostId; if (msg.bots) room.bots = msg.bots; }
+        isHost = msg.hostId === myId;
+        if (inMatch) {
+          applyAssignments();
+          if (isHost) B.showToast('VOCÊ VIROU O DONO DA SALA — BOTS SOB SEU COMANDO');
+        }
         break;
       case 'matchStart': startOnlineMatch(msg); break;
       case 'phase': {
         serverPhase = msg.phase;
         if (!inMatch) break;
+        if (msg.score) {
+          B.score = {
+            me: msg.score[B.selTeam] || 0,
+            enemy: msg.score[B.enemyTeam(B.selTeam)] || 0
+          };
+        }
+        if (typeof msg.spawnOffset === 'number') window.__onlineSpawnOffset = msg.spawnOffset;
         if (msg.phase === 'live' && B.phase === 'buy') {
           bypass.begin = true;
           B.beginRound(false);
@@ -650,6 +725,9 @@
           bypass.after = false;
           applyAssignments();
         }
+        /* rodada autoritativa depois da transição (afterRoundOver incrementa) */
+        if (msg.round) B.roundNum = msg.round;
+        B.updateHUD();
         break;
       }
       case 'roundEnd': {

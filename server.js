@@ -27,7 +27,8 @@ const CHARACTERS = {
 };
 const MAPS = ['alhajar', 'dubai', 'qatar'];
 const MODES = ['amigos', 'bots'];
-const DIFFS = ['facil', 'normal', 'dificil', 'lenda'];
+const DIFFS = ['facil', 'normal', 'dificil', 'insano'];
+function cleanDiff(d) { return d === 'lenda' ? 'insano' : (DIFFS.includes(d) ? d : 'normal'); }
 const SIZES = [1, 4, 5, 6]; // jogadores por time: X1, 4x4, 5x5, 6x6
 const TEAMS = ['insurgentes', 'militares'];
 /* loot: armas que podem dropar (sem faca) e tamanho do pente p/ clampar munição */
@@ -128,6 +129,20 @@ function makeCode() {
   } while (rooms.has(code));
   return code;
 }
+function finiteNum(v, min, max, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+}
+function cleanVec(v, lim) {
+  if (!v || typeof v !== 'object') return null;
+  const x = Number(v.x), y = Number(v.y), z = Number(v.z);
+  if (![x, y, z].every(Number.isFinite)) return null;
+  return {
+    x: Math.max(-lim, Math.min(lim, x)),
+    y: Math.max(-lim, Math.min(lim, y)),
+    z: Math.max(-lim, Math.min(lim, z))
+  };
+}
 function cleanName(n) {
   return String(n || 'Jogador').replace(/[<>]/g, '').trim().slice(0, 18) || 'Jogador';
 }
@@ -216,7 +231,7 @@ function makeRoom(opts) {
     hostId: opts.hostId || null,
     mode: MODES.includes(opts.mode) ? opts.mode : 'bots',
     map: MAPS.includes(opts.map) ? opts.map : 'alhajar',
-    difficulty: DIFFS.includes(opts.difficulty) ? opts.difficulty : 'normal',
+    difficulty: cleanDiff(opts.difficulty),
     size: validSize(opts.size),
     phase: 'lobby', round: 1, score: { insurgentes: 0, militares: 0 },
     spawnOffset: 0, players: new Map(), botAlive: {}, timer: null, phaseEndsAt: 0,
@@ -224,7 +239,7 @@ function makeRoom(opts) {
     defaults: opts.persistent ? {
       mode: MODES.includes(opts.mode) ? opts.mode : 'bots',
       map: MAPS.includes(opts.map) ? opts.map : 'alhajar',
-      difficulty: DIFFS.includes(opts.difficulty) ? opts.difficulty : 'normal',
+      difficulty: cleanDiff(opts.difficulty),
       size: validSize(opts.size)
     } : null
   };
@@ -286,19 +301,23 @@ function resetAlive(room) {
   room.botAlive = {};
   for (const c of botChars(room)) room.botAlive[c] = true;
 }
-function startMatch(room) {
-  room.round = 1;
-  room.score = { insurgentes: 0, militares: 0 };
-  room.spawnOffset = crypto.randomInt(6);
-  resetAlive(room);
-  broadcast(room, {
+function matchStartPayload(room, extra) {
+  return {
     type: 'matchStart', code: room.code, name: room.name, mode: room.mode, map: room.map,
     difficulty: room.difficulty, spawnOffset: room.spawnOffset,
     players: publicPlayers(room), hostId: room.hostId,
     size: room.size, maxPlayers: room.size * 2,
     visibility: room.visibility, persistent: !!room.persistent,
-    bots: botChars(room)
-  });
+    bots: botChars(room), phase: room.phase, round: room.round, score: room.score,
+    ...(extra || {})
+  };
+}
+function startMatch(room) {
+  room.round = 1;
+  room.score = { insurgentes: 0, militares: 0 };
+  room.spawnOffset = crypto.randomInt(6);
+  resetAlive(room);
+  broadcast(room, matchStartPayload(room));
   setPhase(room, 'buy', BUY_SECONDS);
 }
 function startLive(room) {
@@ -344,10 +363,16 @@ function leaveRoom(player) {
     pushRoomList();
     return;
   }
-  if (room.hostId === player.id) {
+  const hostLeft = room.hostId === player.id;
+  if (hostLeft) {
     room.hostId = [...room.players.values()][0].id;
   }
   broadcast(room, lobbyState(room));
+  if (hostLeft) {
+    // dono novo assume os bots na hora, mesmo no meio da partida
+    broadcast(room, { type: 'hostChange', hostId: room.hostId, bots: botChars(room) });
+  }
+  if (room.phase === 'buy' && [...room.players.values()].every(p => p.ready)) startLive(room);
   if (room.phase === 'live') checkRoundEnd(room);
   pushRoomList();
 }
@@ -413,7 +438,8 @@ wss.on('connection', (ws) => {
         const code = String(msg.code || '').toUpperCase().trim();
         const target = rooms.get(code);
         if (!target) { send(ws, { type: 'error', message: 'Sala não encontrada. Confira o código.' }); return; }
-        if (target.phase !== 'lobby') { send(ws, { type: 'error', message: 'A partida já começou nessa sala.' }); return; }
+        const rejoining = target.phase !== 'lobby';
+        if (rejoining && !msg.rejoin) { send(ws, { type: 'error', message: 'A partida já começou nessa sala.' }); return; }
         if (player.room !== target && target.players.size >= target.size * 2) {
           send(ws, { type: 'error', message: 'Sala cheia (' + (target.size * 2) + ' jogadores — ' + sizeLabel(target.size) + '). Escolha outra sala aberta.' });
           return;
@@ -433,9 +459,16 @@ wss.on('connection', (ws) => {
         player.team = team;
         player.char = char;
         player.room = target;
+        player.alive = true; player.hp = 100;
+        player.ready = target.phase !== 'buy';
         target.players.set(player.id, player);
+        delete target.botAlive[char];
         if (!target.hostId || !target.players.has(target.hostId)) target.hostId = player.id;
         send(ws, { type: 'joined', id: player.id, code: target.code });
+        if (rejoining) {
+          // reconexão no meio da partida: entra já sincronizado na fase atual
+          send(ws, matchStartPayload(target, { rejoin: true }));
+        }
         broadcast(target, lobbyState(target));
         pushRoomList();
         break;
@@ -473,7 +506,7 @@ wss.on('connection', (ws) => {
         }
         if (MODES.includes(msg.mode)) room.mode = msg.mode;
         if (MAPS.includes(msg.map)) room.map = msg.map;
-        if (DIFFS.includes(msg.difficulty)) room.difficulty = msg.difficulty;
+        if (msg.difficulty !== undefined) room.difficulty = cleanDiff(msg.difficulty);
         broadcast(room, lobbyState(room));
         pushRoomList();
         break;
@@ -497,27 +530,48 @@ wss.on('connection', (ws) => {
       }
       case 'state': {
         if (!room) return;
-        if (typeof msg.hp === 'number') player.hp = Math.max(0, Math.min(100, msg.hp));
-        if (typeof msg.alive === 'boolean') player.alive = msg.alive;
-        if (msg.pos && [msg.pos.x, msg.pos.y, msg.pos.z].every(Number.isFinite)) {
-          player.pos = { x: msg.pos.x, y: msg.pos.y, z: msg.pos.z };
+        const wasAlive = player.alive;
+        if (typeof msg.hp === 'number' && Number.isFinite(msg.hp)) {
+          player.hp = Math.max(0, Math.min(100, msg.hp));
         }
+        if (typeof msg.alive === 'boolean') player.alive = msg.alive;
+        const pos = cleanVec(msg.pos, 70);
+        if (pos) { pos.y = Math.max(0, Math.min(30, pos.y)); player.pos = pos; }
         broadcast(room, {
           type: 'state', id: player.id, char: player.char, team: player.team,
-          pos: msg.pos, yaw: msg.yaw, pitch: msg.pitch, hp: player.hp,
-          alive: player.alive, armor: msg.armor, helmet: msg.helmet,
-          weapon: msg.weapon, crouch: msg.crouch, speed: msg.speed
+          pos: player.pos,
+          yaw: finiteNum(msg.yaw, -Math.PI * 2, Math.PI * 2, 0),
+          pitch: finiteNum(msg.pitch, -1.6, 1.6, 0),
+          hp: player.hp, alive: player.alive,
+          armor: finiteNum(msg.armor, 0, 100, 0),
+          helmet: !!msg.helmet,
+          weapon: String(msg.weapon || '').slice(0, 16),
+          crouch: !!msg.crouch,
+          speed: finiteNum(msg.speed, 0, 30, 0)
         }, player.id);
+        if (wasAlive && !player.alive && room.phase === 'live') checkRoundEnd(room);
         break;
       }
       case 'bots': {
         if (!room || room.hostId !== player.id || !Array.isArray(msg.bots)) return;
-        for (const b of msg.bots) {
-          if (b && typeof b.char === 'string' && typeof b.alive === 'boolean') {
-            room.botAlive[b.char] = b.alive;
-          }
+        const cleanBots = [];
+        for (const b of msg.bots.slice(0, 11)) {
+          if (!b || !CHARACTERS[b.char]) continue;
+          const bpos = cleanVec(b.pos, 70);
+          if (!bpos) continue;
+          bpos.y = Math.max(0, Math.min(30, bpos.y));
+          if (typeof b.alive === 'boolean') room.botAlive[b.char] = b.alive;
+          cleanBots.push({
+            char: b.char, pos: bpos,
+            yaw: finiteNum(b.yaw, -Math.PI * 2, Math.PI * 2, 0),
+            hp: finiteNum(b.hp, 0, 100, 100), alive: !!b.alive,
+            armor: finiteNum(b.armor, 0, 100, 0), helmet: !!b.helmet,
+            crouch: !!b.crouch, speed: finiteNum(b.speed, 0, 30, 0),
+            weapon: String(b.weapon || '').slice(0, 16)
+          });
         }
-        broadcast(room, { type: 'bots', bots: msg.bots.slice(0, 11) }, player.id);
+        broadcast(room, { type: 'bots', bots: cleanBots }, player.id);
+        if (room.phase === 'live') checkRoundEnd(room);
         break;
       }
       case 'hit': {
@@ -529,11 +583,14 @@ wss.on('connection', (ws) => {
         if (!CHARACTERS[targetChar] || CHARACTERS[targetChar] === player.team) return;
         const dmg = Math.max(0, Math.min(200, Number(msg.dmg) || 0));
         if (!dmg) return;
+        let attackerChar = String(msg.attackerChar || player.char);
+        if (!CHARACTERS[attackerChar] || CHARACTERS[attackerChar] === CHARACTERS[targetChar]) {
+          attackerChar = player.char;
+        }
         const payload = {
-          type: 'hit', targetChar, dmg, zone: String(msg.zone || 'chest'),
+          type: 'hit', targetChar, dmg, zone: String(msg.zone || 'chest').slice(0, 12),
           weaponName: String(msg.weaponName || '').slice(0, 24),
-          attackerChar: String(msg.attackerChar || player.char),
-          attackerId: player.id
+          attackerChar, attackerId: player.id
         };
         const targetPlayer = [...room.players.values()].find(p => p.char === targetChar);
         if (targetPlayer) send(targetPlayer.ws, payload);
@@ -545,16 +602,42 @@ wss.on('connection', (ws) => {
         }
         break;
       }
-      case 'shot':
+      case 'shot': {
+        if (!room || room.phase !== 'live') return;
+        const origin = cleanVec(msg.origin, 70);
+        const dir = cleanVec(msg.dir, 2);
+        if (!origin || !dir) return;
+        broadcast(room, {
+          type: 'shot', origin, dir,
+          weapon: String(msg.weapon || '').slice(0, 16),
+          fromId: player.id, fromChar: player.char
+        }, player.id);
+        break;
+      }
       case 'grenade': {
-        if (!room) return;
-        broadcast(room, { ...msg, fromId: player.id, fromChar: player.char }, player.id);
+        if (!room || room.phase !== 'live') return;
+        if (!['he', 'flash', 'smoke'].includes(msg.grenadeType)) return;
+        const gOrigin = cleanVec(msg.origin, 70);
+        const gVel = cleanVec(msg.vel, 40);
+        if (!gOrigin || !gVel) return;
+        const ownerChar = CHARACTERS[msg.ownerChar] ? msg.ownerChar : player.char;
+        // granada de bot so o dono da sala anuncia; a do jogador, ele mesmo
+        if (ownerChar !== player.char && room.hostId !== player.id) return;
+        broadcast(room, {
+          type: 'grenade', grenadeType: msg.grenadeType,
+          origin: gOrigin, vel: gVel,
+          fuse: finiteNum(msg.fuse, 0.2, 4, 1.5),
+          ownerTeam: CHARACTERS[ownerChar], ownerChar,
+          fromId: player.id, fromChar: player.char
+        }, player.id);
         break;
       }
       case 'death': {
         if (!room) return;
         const victimChar = String(msg.victimChar || '');
         if (!CHARACTERS[victimChar]) return;
+        const victimIsBot = ![...room.players.values()].some(p => p.char === victimChar);
+        if (victimChar !== player.char && !(victimIsBot && room.hostId === player.id)) return;
         const victim = [...room.players.values()].find(p => p.char === victimChar);
         const wasAlive = victim ? victim.alive : !!room.botAlive[victimChar];
         if (victim) { victim.alive = false; victim.hp = 0; }
@@ -622,7 +705,12 @@ wss.on('connection', (ws) => {
       }
       case 'roundClaim': {
         if (!room || room.phase !== 'live') return;
-        const winner = ['insurgentes', 'militares'].includes(msg.winnerTeam) ? msg.winnerTeam : null;
+        // nao confia no cliente: so encerra se o servidor tambem ve
+        // um time zerado (ou os dois, no empate)
+        const alive = aliveByTeam(room);
+        if (alive.insurgentes > 0 && alive.militares > 0) return;
+        const winner = alive.insurgentes === alive.militares ? null
+          : (alive.insurgentes > alive.militares ? 'insurgentes' : 'militares');
         endRound(room, winner, String(msg.reason || '').slice(0, 60));
         break;
       }

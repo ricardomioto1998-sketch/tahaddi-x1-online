@@ -40,7 +40,7 @@ O primeiro jogador a entrar numa sala vazia vira o dono dela.
 
 - Mapas **AL-HAJAR** (vila de pedra), **Dubai** (marina e prédios de vidro) e **Qatar** (corniche), maiores (128×128 m), cada um com construções e texturas próprias
 - **Casas e lojas que dá para entrar** (interior mobiliado, luz acesa) e **túneis cobertos** que atravessa por dentro
-- Escolha de personagem em **carrossel** com setinhas laterais, bonequinho de **corpo inteiro** em destaque
+- Escolha de personagem com **todos os 12 lado a lado** na tela (sem setas/carrossel), bonequinhos de **corpo inteiro** mais realistas — é só clicar
 - **Setinha azul** acima dos aliados e **seta vermelha** acima dos inimigos, com nome e barra de vida
 - Armas com recuo, dispersão, queda de projétil, texturas de metal e detalhes (trilho, mira de três pontos, bipé)
 - Mirar com o botão direito mostra a mira (ADS com zoom; luneta na sniper)
@@ -49,13 +49,14 @@ O primeiro jogador a entrar numa sala vazia vira o dono dela.
 - **Microfone da equipe:** segure a tecla **K** para falar só com o seu time (pede permissão do microfone; mudo por padrão)
 - **Voz do respawn:** quando o tempo de compra acaba e a rodada libera, uma voz fala **"Vamos lá!"** (uma vez por rodada)
 - **Loot de armas:** quem morre **dropa a arma no chão** com a munição que tinha; chegue perto (aparece a letra **E** sobre a arma) e aperte **E** para pegar — troca pela sua do mesmo tipo, que dropa no lugar. Tecla **X** dropa a arma atual (a faca não dropa). No celular aparece o botão **PEGAR**. Drops somem no fim da rodada e, no online, o servidor valida cada drop/pickup para ninguém duplicar arma
-- 12 personagens: Insurgentes (Desert, Shadow, Nomad, Viper, Scorpion, Dune) x Militares (Falcon, Valkyrie, Ghost, Rhino, Sniper, Atlas) — no 5x5 os dois extras ficam de fora; no 6x6 entram todos
+- 12 personagens, todos lado a lado na tela para clicar (sem setas): Terroristas (Hamed, Mohamed, Riad, Tariq, Khalid, Omar) x Militares (Falcon, Valkyrie, Ghost, Rhino, Sniper, Atlas) — no 5x5 os dois extras ficam de fora; no 6x6 entram todos
 - Compra de **15 segundos** com **$800** no início e economia por rodada (vitória, derrota e eliminação pagam)
 - A **loja abre sozinha** no início de cada rodada, já na aba **Pistolas** (slot 2) em destaque — todo mundo começa só com a faca (slot 1) e $800, então compre a pistola antes de sair. Tecla **B** fecha/reabre; abas: Pistolas | SMG/Escopetas | Fuzis | Snipers | Equipamentos
 - Colete e capacete com durabilidade (quebram), **headshot mata com 1 tiro**
-- Granadas HE, flash e fumaça; spawns trocam de lado a cada rodada; **primeiro a 6 rodadas** vence
+- Granadas HE, flash e fumaça: **G traz a granada para a mão** (G de novo troca o tipo), segurar o clique carrega a força e soltar lança, com mira de trajetória (arco + marcador de onde cai + distância); botão direito guarda. Mobile: botão GRANADA equipa e ATIRAR segurar/soltar lança; spawns trocam de lado a cada rodada; **primeiro a 6 rodadas** vence
 - PC: tela cheia com o mouse preso dentro do jogo (Esc pausa). Celular: controles na tela (analógico, atirar, mirar)
-- Trilha árabe no menu
+- Trilha árabe limpa no menu (oud em escala hijaz + darbuka maqsum, 96 BPM, vocal curto só em parte do loop)
+- Online mais estável: se a conexão cair, o jogo **reconecta sozinho** e volta para a mesma sala/partida; se o dono sair no meio, outro jogador assume os bots na hora; sair na fase de compra não trava a rodada
 
 > Dica: no PC, clique em **PRONTO** depois de comprar — o mouse some e fica preso na câmera. A rodada começa para todo mundo junto quando todos estiverem prontos ou quando os 15 segundos acabarem.
 

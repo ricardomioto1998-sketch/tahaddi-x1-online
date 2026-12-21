@@ -57,6 +57,9 @@ O primeiro jogador a entrar numa sala vazia vira o dono dela.
 - PC: tela cheia com o mouse preso dentro do jogo (Esc pausa). Celular: controles na tela (analógico, atirar, mirar)
 - Trilha árabe limpa no menu (oud em escala hijaz + darbuka maqsum, 96 BPM, vocal curto só em parte do loop)
 - Online mais estável: se a conexão cair, o jogo **reconecta sozinho** e volta para a mesma sala/partida; se o dono sair no meio, outro jogador assume os bots na hora; sair na fase de compra não trava a rodada
+- **Cronômetro de partida de 3 minutos** no HUD (⏱ PARTIDA, embaixo do tempo da rodada), com avisos aos 60s/30s/10s e apitos nos últimos 10s. Quando zera, **o mapa explode** (flash, fogo, fumaça, ondas de choque e tremida de câmera) e a **próxima partida começa do zero**: placar 0×0, $800, só a faca, rodada 1. No online o relógio é do servidor — todos veem o mesmo tempo e explodem juntos, na mesma sala
+- **Bots que não ficam presos** em lugares físicos: detecção de falta de progresso escalonada (contorna/pula/recalcula o caminho → volta pela trilha de onde veio → sai para o ponto livre mais próximo), waypoint inalcançável é pulado, sondas laterais (whiskers) para não raspar quina, lado de desvio estável sem oscilar e separação maior para não empilhar um no outro
+- **Jogabilidade mais fluida:** coyote time + buffer de pulo (pular da beirinha e apertar um tiquinho antes de pousar funciona), fila de troca de arma (apertar outra tecla no meio da troca não se perde), ADS um pouco mais rápido e **indicador direcional de dano** (arco vermelho aponta de onde veio o tiro)
 
 > Dica: no PC, clique em **PRONTO** depois de comprar — o mouse some e fica preso na câmera. A rodada começa para todo mundo junto quando todos estiverem prontos ou quando os 15 segundos acabarem.
 

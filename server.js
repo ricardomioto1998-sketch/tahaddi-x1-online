@@ -18,6 +18,10 @@ const BUY_SECONDS = 15;
 const ROUND_SECONDS = 100;
 const OVER_SECONDS = 4;
 const WIN_ROUNDS = 6;
+/* Cronômetro da partida: 3 minutos. Ao zerar, o mapa explode e uma nova
+   partida começa do zero na mesma sala. (Env só p/ teste automatizado.) */
+const MATCH_SECONDS = Math.max(5, parseInt(process.env.TAHADDI_MATCH_SECONDS, 10) || 180);
+const EXPLODE_SECONDS = 4;
 
 const CHARACTERS = {
   desert: 'insurgentes', shadow: 'insurgentes', nomad: 'insurgentes',
@@ -235,6 +239,7 @@ function makeRoom(opts) {
     size: validSize(opts.size),
     phase: 'lobby', round: 1, score: { insurgentes: 0, militares: 0 },
     spawnOffset: 0, players: new Map(), botAlive: {}, timer: null, phaseEndsAt: 0,
+    matchEndsAt: 0, matchTimer: null,
     drops: new Map(), dropSeq: 0, deathDrops: new Set(),
     defaults: opts.persistent ? {
       mode: MODES.includes(opts.mode) ? opts.mode : 'bots',
@@ -247,6 +252,8 @@ function makeRoom(opts) {
 function resetPersistentRoom(room) {
   // sala pública fixa: esvaziou (ou acabou a partida), volta ao estado inicial
   clearTimers(room);
+  clearMatchTimer(room);
+  room.matchEndsAt = 0;
   room.phase = 'lobby';
   room.round = 1;
   room.score = { insurgentes: 0, militares: 0 };
@@ -273,13 +280,18 @@ function clearTimers(room) {
   if (room.timer) clearTimeout(room.timer);
   room.timer = null;
 }
+function clearMatchTimer(room) {
+  if (room.matchTimer) clearTimeout(room.matchTimer);
+  room.matchTimer = null;
+}
 function setPhase(room, phase, seconds) {
   clearTimers(room);
   room.phase = phase;
   room.phaseEndsAt = Date.now() + seconds * 1000;
   broadcast(room, {
     type: 'phase', phase, round: room.round, score: room.score,
-    seconds, endsAt: room.phaseEndsAt, spawnOffset: room.spawnOffset
+    seconds, endsAt: room.phaseEndsAt, spawnOffset: room.spawnOffset,
+    matchEndsAt: room.matchEndsAt, matchSeconds: MATCH_SECONDS
   });
   pushRoomList();
   if (phase === 'buy') {
@@ -309,6 +321,7 @@ function matchStartPayload(room, extra) {
     size: room.size, maxPlayers: room.size * 2,
     visibility: room.visibility, persistent: !!room.persistent,
     bots: botChars(room), phase: room.phase, round: room.round, score: room.score,
+    matchEndsAt: room.matchEndsAt, matchSeconds: MATCH_SECONDS,
     ...(extra || {})
   };
 }
@@ -317,8 +330,29 @@ function startMatch(room) {
   room.score = { insurgentes: 0, militares: 0 };
   room.spawnOffset = crypto.randomInt(6);
   resetAlive(room);
+  /* relógio da partida (3 min) autoritativo no servidor */
+  clearMatchTimer(room);
+  room.matchEndsAt = Date.now() + MATCH_SECONDS * 1000;
+  room.matchTimer = setTimeout(() => explodeMatch(room), MATCH_SECONDS * 1000);
   broadcast(room, matchStartPayload(room));
   setPhase(room, 'buy', BUY_SECONDS);
+}
+/* Tempo da partida esgotado: o mapa explode p/ todos e, depois da
+   explosão, uma nova partida começa do zero na mesma sala. */
+function explodeMatch(room) {
+  if (room.phase === 'lobby' || room.phase === 'explode') return;
+  clearTimers(room);
+  clearMatchTimer(room);
+  room.matchEndsAt = 0;
+  clearRoomDrops(room, true);
+  room.phase = 'explode';
+  broadcast(room, { type: 'mapExplode', score: room.score, round: room.round });
+  pushRoomList();
+  room.timer = setTimeout(() => {
+    if (room.players.size > 0) startMatch(room); // próxima partida do zero
+    else if (room.persistent) resetPersistentRoom(room);
+    else { room.phase = 'lobby'; broadcast(room, lobbyState(room)); pushRoomList(); }
+  }, EXPLODE_SECONDS * 1000);
 }
 function startLive(room) {
   if (room.phase !== 'buy') return;
@@ -333,6 +367,8 @@ function endRound(room, winnerTeam, reason) {
 }
 function nextRound(room) {
   if (room.score.insurgentes >= WIN_ROUNDS || room.score.militares >= WIN_ROUNDS) {
+    clearMatchTimer(room);
+    room.matchEndsAt = 0;
     room.phase = 'lobby';
     broadcast(room, { type: 'matchEnd', score: room.score });
     if (room.persistent) resetPersistentRoom(room); // reseta após a partida
@@ -358,6 +394,8 @@ function leaveRoom(player) {
   player.room = null;
   if (room.players.size === 0) {
     clearTimers(room);
+    clearMatchTimer(room);
+    room.matchEndsAt = 0;
     if (room.persistent) resetPersistentRoom(room); // sala fixa não some
     else rooms.delete(room.code);
     pushRoomList();

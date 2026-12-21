@@ -278,7 +278,7 @@
       box.innerHTML = '<div class="sub">Nenhuma sala aberta agora — crie uma aberta abaixo.</div>';
       return;
     }
-    var phaseLabel = { lobby: 'ESPERANDO JOGADORES', buy: 'COMPRANDO', live: 'EM PARTIDA', over: 'FIM DE RODADA' };
+    var phaseLabel = { lobby: 'ESPERANDO JOGADORES', buy: 'COMPRANDO', live: 'EM PARTIDA', over: 'FIM DE RODADA', explode: 'MAPA EXPLODINDO' };
     box.innerHTML = openRooms.map(function (r) {
       var full = r.vacancies <= 0;
       var inMatchRoom = r.phase !== 'lobby';
@@ -350,6 +350,7 @@
   });
   $('oSolo').addEventListener('click', closeOnlinePanel);
   $('oLeave').addEventListener('click', function () {
+    if (B.setMatchEndsAt) B.setMatchEndsAt(null);
     send({ type: 'leave' });
     room = null; inMatch = false;
     $('onlineLobby').style.display = 'none';
@@ -617,6 +618,8 @@
     hud.textContent = (msg.name ? msg.name.toUpperCase() + ' · ' : 'SALA ' + msg.code + ' · ') +
       sizeLabel(msg.size || 5) + (isHost ? ' · VOCÊ É O DONO' : '');
     if (B.setTeamSize) B.setTeamSize(msg.size || 5, me.char, humanChars());
+    // relógio da partida (3 min) autoritativo: mesmo tempo p/ todos
+    if (B.setMatchEndsAt) B.setMatchEndsAt(msg.matchEndsAt || null);
     B.startMatch();
     if (msg.rejoin) {
       reconnectInfo = null;
@@ -634,6 +637,8 @@
         B.beginRound(false);
         bypass.begin = false;
         B.showToast('RECONECTADO — VOCÊ VOLTOU PARA A PARTIDA');
+      } else if (msg.phase === 'explode') {
+        if (B.explodeMap) B.explodeMap(); // reconectou bem na explosão
       } else if (msg.phase === 'over') {
         B.phase = 'over';
         var bm2 = document.getElementById('buyMenu');
@@ -707,6 +712,7 @@
       case 'matchStart': startOnlineMatch(msg); break;
       case 'phase': {
         serverPhase = msg.phase;
+        if (msg.matchEndsAt && B.setMatchEndsAt) B.setMatchEndsAt(msg.matchEndsAt);
         if (!inMatch) break;
         if (msg.score) {
           B.score = {
@@ -730,6 +736,15 @@
         B.updateHUD();
         break;
       }
+      case 'mapExplode': {
+        // tempo da partida esgotou: mapa explode p/ todos; o servidor
+        // manda um novo matchStart (partida do zero) logo depois
+        serverPhase = 'explode';
+        deathSentFor = {};
+        pendingDrop = false; pendingPickup = null;
+        if (inMatch && B.explodeMap) B.explodeMap();
+        break;
+      }
       case 'roundEnd': {
         if (!inMatch || B.phase !== 'live') break;
         var won = msg.winnerTeam === null ? null : msg.winnerTeam === B.selTeam;
@@ -739,6 +754,7 @@
         break;
       }
       case 'matchEnd':
+        if (B.setMatchEndsAt) B.setMatchEndsAt(null);
         bypass.after = true;
         B.afterRoundOver(); // mostra a tela de vitória/derrota do jogo
         bypass.after = false;

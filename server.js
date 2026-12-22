@@ -15,13 +15,19 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const BUY_SECONDS = 15;
-const ROUND_SECONDS = 100;
+/* Cronômetro POR RODADA (online): 1 minuto de rodada viva. Se ninguém
+   vencer nesse tempo, o mapa explode e a próxima rodada começa.
+   (Env só p/ teste automatizado; produção = 60s.) */
+const ROUND_SECONDS = Math.max(3, parseInt(process.env.TAHADDI_ROUND_SECONDS, 10) || 60);
 const OVER_SECONDS = 4;
 const WIN_ROUNDS = 6;
-/* Cronômetro da partida: 3 minutos. Ao zerar, o mapa explode e uma nova
-   partida começa do zero na mesma sala. (Env só p/ teste automatizado.) */
-const MATCH_SECONDS = Math.max(5, parseInt(process.env.TAHADDI_MATCH_SECONDS, 10) || 180);
-const EXPLODE_SECONDS = 4;
+const EXPLODE_SECONDS = Math.max(1, parseInt(process.env.TAHADDI_EXPLODE_SECONDS, 10) || 4);
+/* Modo bomba (online): Terroristas plantam em A ou B, Militares defusam. */
+const BOMB_SITES = { A: { x: -42, z: 0 }, B: { x: 42, z: 0 } };
+const BOMB_SITE_RADIUS = 11;
+const BOMB_SECONDS = Math.max(3, parseInt(process.env.TAHADDI_BOMB_SECONDS, 10) || 35);
+const PLANT_SECONDS = Math.max(0.2, parseFloat(process.env.TAHADDI_PLANT_SECONDS) || 3.2);
+const DEFUSE_SECONDS = Math.max(0.2, parseFloat(process.env.TAHADDI_DEFUSE_SECONDS) || 5);
 
 const CHARACTERS = {
   desert: 'insurgentes', shadow: 'insurgentes', nomad: 'insurgentes',
@@ -239,7 +245,8 @@ function makeRoom(opts) {
     size: validSize(opts.size),
     phase: 'lobby', round: 1, score: { insurgentes: 0, militares: 0 },
     spawnOffset: 0, players: new Map(), botAlive: {}, timer: null, phaseEndsAt: 0,
-    matchEndsAt: 0, matchTimer: null,
+    matchEndsAt: 0, matchTimer: null, roundEndsAt: 0,
+    bomb: null, bombTimer: null, bombActionTimer: null, botPos: {},
     drops: new Map(), dropSeq: 0, deathDrops: new Set(),
     defaults: opts.persistent ? {
       mode: MODES.includes(opts.mode) ? opts.mode : 'bots',
@@ -253,7 +260,10 @@ function resetPersistentRoom(room) {
   // sala pública fixa: esvaziou (ou acabou a partida), volta ao estado inicial
   clearTimers(room);
   clearMatchTimer(room);
+  clearBombTimers(room);
+  room.bomb = null;
   room.matchEndsAt = 0;
+  room.roundEndsAt = 0;
   room.phase = 'lobby';
   room.round = 1;
   room.score = { insurgentes: 0, militares: 0 };
@@ -284,24 +294,77 @@ function clearMatchTimer(room) {
   if (room.matchTimer) clearTimeout(room.matchTimer);
   room.matchTimer = null;
 }
+function clearBombTimers(room) {
+  if (room.bombTimer) clearTimeout(room.bombTimer);
+  if (room.bombActionTimer) clearTimeout(room.bombActionTimer);
+  room.bombTimer = null;
+  room.bombActionTimer = null;
+}
+function publicBomb(room) {
+  if (!room.bomb) return null;
+  const b = room.bomb;
+  return {
+    state: b.state, site: b.site, x: b.x, z: b.z, carrierChar: b.carrierChar,
+    endsAt: b.endsAt || 0, bombSeconds: BOMB_SECONDS,
+    plantSeconds: PLANT_SECONDS, defuseSeconds: DEFUSE_SECONDS,
+    sites: BOMB_SITES, siteRadius: BOMB_SITE_RADIUS,
+    action: b.action ? { type: b.action.type, byChar: b.action.byChar, endsAt: b.action.endsAt } : null
+  };
+}
+function broadcastBomb(room) {
+  broadcast(room, { type: 'bombState', bomb: publicBomb(room), round: room.round });
+}
+function aliveChars(room, team) {
+  const out = [];
+  for (const p of room.players.values()) if (p.team === team && p.alive) out.push(p.char);
+  for (const c of botChars(room)) if (CHARACTERS[c] === team && room.botAlive[c]) out.push(c);
+  return out;
+}
+function assignBombCarrier(room) {
+  if (!room.bomb || room.bomb.state !== 'carried') return;
+  const alive = aliveChars(room, 'insurgentes');
+  if (!alive.length) { room.bomb.carrierChar = null; return; }
+  if (!alive.includes(room.bomb.carrierChar)) {
+    const human = [...room.players.values()].find(p => p.team === 'insurgentes' && p.alive);
+    room.bomb.carrierChar = human ? human.char : alive[0];
+  }
+}
+function resetBomb(room) {
+  clearBombTimers(room);
+  room.bomb = { state: 'carried', site: null, x: null, z: null, carrierChar: null, endsAt: 0, action: null };
+  assignBombCarrier(room);
+}
+function actorPos(room, player, charId) {
+  const p = [...room.players.values()].find(pl => pl.char === charId);
+  if (p) return p.pos;
+  return room.botPos[charId] || null;
+}
+function actorAlive(room, charId) {
+  const p = [...room.players.values()].find(pl => pl.char === charId);
+  if (p) return !!p.alive;
+  return !!room.botAlive[charId];
+}
 function setPhase(room, phase, seconds) {
   clearTimers(room);
   room.phase = phase;
   room.phaseEndsAt = Date.now() + seconds * 1000;
+  if (phase === 'live') room.roundEndsAt = room.phaseEndsAt;
   broadcast(room, {
     type: 'phase', phase, round: room.round, score: room.score,
     seconds, endsAt: room.phaseEndsAt, spawnOffset: room.spawnOffset,
-    matchEndsAt: room.matchEndsAt, matchSeconds: MATCH_SECONDS
+    roundEndsAt: room.roundEndsAt, roundSeconds: ROUND_SECONDS,
+    matchEndsAt: room.roundEndsAt, matchSeconds: ROUND_SECONDS,
+    bomb: publicBomb(room)
   });
   pushRoomList();
   if (phase === 'buy') {
     room.timer = setTimeout(() => startLive(room), seconds * 1000);
   } else if (phase === 'live') {
     room.timer = setTimeout(() => {
-      const alive = aliveByTeam(room);
-      const winner = alive.insurgentes === alive.militares ? null
-        : (alive.insurgentes > alive.militares ? 'insurgentes' : 'militares');
-      endRound(room, winner, 'TEMPO ESGOTADO');
+      /* 1 minuto sem vencedor: o mapa explode e vem a próxima rodada.
+         Com a bomba plantada o relógio da bomba manda (timer trocado). */
+      if (room.bomb && room.bomb.state === 'planted') return;
+      explodeRound(room);
     }, seconds * 1000);
   } else if (phase === 'over') {
     room.timer = setTimeout(() => nextRound(room), seconds * 1000);
@@ -321,7 +384,9 @@ function matchStartPayload(room, extra) {
     size: room.size, maxPlayers: room.size * 2,
     visibility: room.visibility, persistent: !!room.persistent,
     bots: botChars(room), phase: room.phase, round: room.round, score: room.score,
-    matchEndsAt: room.matchEndsAt, matchSeconds: MATCH_SECONDS,
+    roundEndsAt: room.roundEndsAt, roundSeconds: ROUND_SECONDS,
+    matchEndsAt: room.roundEndsAt, matchSeconds: ROUND_SECONDS,
+    bomb: publicBomb(room),
     ...(extra || {})
   };
 }
@@ -330,36 +395,70 @@ function startMatch(room) {
   room.score = { insurgentes: 0, militares: 0 };
   room.spawnOffset = crypto.randomInt(6);
   resetAlive(room);
-  /* relógio da partida (3 min) autoritativo no servidor */
+  resetBomb(room);
   clearMatchTimer(room);
-  room.matchEndsAt = Date.now() + MATCH_SECONDS * 1000;
-  room.matchTimer = setTimeout(() => explodeMatch(room), MATCH_SECONDS * 1000);
+  room.matchEndsAt = 0;
+  room.roundEndsAt = 0;
   broadcast(room, matchStartPayload(room));
   setPhase(room, 'buy', BUY_SECONDS);
 }
-/* Tempo da partida esgotado: o mapa explode p/ todos e, depois da
-   explosão, uma nova partida começa do zero na mesma sala. */
-function explodeMatch(room) {
-  if (room.phase === 'lobby' || room.phase === 'explode') return;
+/* Tempo da RODADA esgotado (1 min sem vencedor): o mapa explode p/
+   todos, ninguém pontua e a próxima rodada começa na mesma sala. */
+function explodeRound(room) {
+  if (room.phase !== 'live') return;
   clearTimers(room);
-  clearMatchTimer(room);
-  room.matchEndsAt = 0;
+  clearBombTimers(room);
+  if (room.bomb) room.bomb.action = null;
   clearRoomDrops(room, true);
   room.phase = 'explode';
-  broadcast(room, { type: 'mapExplode', score: room.score, round: room.round });
+  room.phaseEndsAt = Date.now() + EXPLODE_SECONDS * 1000;
+  broadcast(room, {
+    type: 'mapExplode', scope: 'round', score: room.score, round: room.round,
+    reason: 'TEMPO DA RODADA ESGOTADO'
+  });
   pushRoomList();
   room.timer = setTimeout(() => {
-    if (room.players.size > 0) startMatch(room); // próxima partida do zero
-    else if (room.persistent) resetPersistentRoom(room);
-    else { room.phase = 'lobby'; broadcast(room, lobbyState(room)); pushRoomList(); }
+    if (room.players.size === 0) {
+      if (room.persistent) resetPersistentRoom(room);
+      else { room.phase = 'lobby'; broadcast(room, lobbyState(room)); pushRoomList(); }
+      return;
+    }
+    if (room.score.insurgentes >= WIN_ROUNDS || room.score.militares >= WIN_ROUNDS) {
+      room.phase = 'lobby';
+      broadcast(room, { type: 'matchEnd', score: room.score });
+      if (room.persistent) resetPersistentRoom(room);
+      broadcast(room, lobbyState(room));
+      pushRoomList();
+      return;
+    }
+    room.round++;
+    resetAlive(room);
+    resetBomb(room);
+    setPhase(room, 'buy', BUY_SECONDS);
   }, EXPLODE_SECONDS * 1000);
+}
+function bombExploded(room) {
+  if (room.phase !== 'live' || !room.bomb || room.bomb.state !== 'planted') return;
+  room.bomb.state = 'exploded';
+  room.bomb.action = null;
+  broadcastBomb(room);
+  broadcast(room, {
+    type: 'mapExplode', scope: 'bomb', score: room.score, round: room.round,
+    reason: 'A BOMBA EXPLODIU'
+  });
+  endRound(room, 'insurgentes', 'A BOMBA EXPLODIU NO SITE ' + room.bomb.site);
 }
 function startLive(room) {
   if (room.phase !== 'buy') return;
+  if (!room.bomb || room.bomb.state !== 'carried') resetBomb(room);
+  else assignBombCarrier(room);
   setPhase(room, 'live', ROUND_SECONDS);
+  broadcastBomb(room);
 }
 function endRound(room, winnerTeam, reason) {
   if (room.phase !== 'live') return;
+  clearBombTimers(room);
+  if (room.bomb) room.bomb.action = null;
   clearRoomDrops(room, true); // fim da rodada: drops somem
   if (winnerTeam) room.score[winnerTeam]++;
   broadcast(room, { type: 'roundEnd', winnerTeam, reason: reason || '', score: room.score, round: room.round });
@@ -368,6 +467,7 @@ function endRound(room, winnerTeam, reason) {
 function nextRound(room) {
   if (room.score.insurgentes >= WIN_ROUNDS || room.score.militares >= WIN_ROUNDS) {
     clearMatchTimer(room);
+    clearBombTimers(room);
     room.matchEndsAt = 0;
     room.phase = 'lobby';
     broadcast(room, { type: 'matchEnd', score: room.score });
@@ -378,14 +478,20 @@ function nextRound(room) {
   }
   room.round++;
   resetAlive(room);
+  resetBomb(room);
   setPhase(room, 'buy', BUY_SECONDS);
 }
 function checkRoundEnd(room) {
   if (room.phase !== 'live') return;
   const alive = aliveByTeam(room);
-  if (alive.insurgentes <= 0 && alive.militares <= 0) endRound(room, null, 'EMPATE');
-  else if (alive.insurgentes <= 0) endRound(room, 'militares', 'TIME INIMIGO ELIMINADO');
-  else if (alive.militares <= 0) endRound(room, 'insurgentes', 'TIME INIMIGO ELIMINADO');
+  const planted = room.bomb && room.bomb.state === 'planted';
+  if (alive.militares <= 0 && alive.insurgentes > 0) {
+    endRound(room, 'insurgentes', planted ? 'MILITARES ELIMINADOS · BOMBA PLANTADA' : 'TIME INIMIGO ELIMINADO');
+  } else if (alive.insurgentes <= 0 && !planted) {
+    endRound(room, alive.militares <= 0 ? null : 'militares',
+      alive.militares <= 0 ? 'EMPATE' : 'TIME INIMIGO ELIMINADO');
+  }
+  /* bomba plantada + terroristas mortos: rodada continua até defusar/explodir */
 }
 function leaveRoom(player) {
   const room = player.room;
@@ -395,6 +501,7 @@ function leaveRoom(player) {
   if (room.players.size === 0) {
     clearTimers(room);
     clearMatchTimer(room);
+    clearBombTimers(room);
     room.matchEndsAt = 0;
     if (room.persistent) resetPersistentRoom(room); // sala fixa não some
     else rooms.delete(room.code);
@@ -435,7 +542,7 @@ wss.on('connection', (ws) => {
     id: crypto.randomUUID(), ws, room: null, name: 'Jogador',
     team: 'insurgentes', char: 'desert', ready: false, alive: true, hp: 100,
     lastHitAt: 0, lastVoiceAt: 0, voiceBytesWindow: 0, voiceWindowStart: 0,
-    pos: null, lastDropAt: 0, lastPickupAt: 0
+    pos: null, lastDropAt: 0, lastPickupAt: 0, lastRadioAt: 0
   };
   send(ws, { type: 'welcome', id: player.id });
   send(ws, { type: 'roomList', rooms: publicRoomList() });
@@ -599,6 +706,7 @@ wss.on('connection', (ws) => {
           if (!bpos) continue;
           bpos.y = Math.max(0, Math.min(30, bpos.y));
           if (typeof b.alive === 'boolean') room.botAlive[b.char] = b.alive;
+          room.botPos[b.char] = bpos;
           cleanBots.push({
             char: b.char, pos: bpos,
             yaw: finiteNum(b.yaw, -Math.PI * 2, Math.PI * 2, 0),
@@ -692,6 +800,13 @@ wss.on('connection', (ws) => {
             spawnRoomDrop(room, dc, 'death', victim ? victim.id : player.id);
           }
         }
+        if (room.bomb && room.bomb.action && room.bomb.action.byChar === victimChar) {
+          clearTimeout(room.bombActionTimer); room.bombActionTimer = null;
+          room.bomb.action = null; broadcastBomb(room);
+        }
+        if (room.bomb && room.bomb.state === 'carried' && room.bomb.carrierChar === victimChar) {
+          assignBombCarrier(room); broadcastBomb(room);
+        }
         broadcast(room, {
           type: 'death', victimChar,
           attackerChar: String(msg.attackerChar || ''),
@@ -747,9 +862,100 @@ wss.on('connection', (ws) => {
         // um time zerado (ou os dois, no empate)
         const alive = aliveByTeam(room);
         if (alive.insurgentes > 0 && alive.militares > 0) return;
+        if (room.bomb && room.bomb.state === 'planted' && alive.militares > 0) return;
         const winner = alive.insurgentes === alive.militares ? null
           : (alive.insurgentes > alive.militares ? 'insurgentes' : 'militares');
         endRound(room, winner, String(msg.reason || '').slice(0, 60));
+        break;
+      }
+      case 'bombAction': {
+        /* plantar/defusar: servidor valida time, vida, posição e tempo.
+           Humano age por si; bot só o dono da sala anuncia. */
+        if (!room || room.phase !== 'live' || !room.bomb) return;
+        const action = String(msg.action || '');
+        if (action === 'cancel') {
+          if (room.bomb.action && (room.bomb.action.byId === player.id ||
+              (room.hostId === player.id && room.bomb.action.byChar === String(msg.char || '')))) {
+            clearTimeout(room.bombActionTimer); room.bombActionTimer = null;
+            room.bomb.action = null; broadcastBomb(room);
+          }
+          return;
+        }
+        if (action !== 'plant' && action !== 'defuse') return;
+        if (room.bomb.action) return; // já tem alguém plantando/defusando
+        const charId = String(msg.char || player.char);
+        const isBotActor = ![...room.players.values()].some(p => p.char === charId);
+        if (isBotActor && room.hostId !== player.id) return;
+        if (!isBotActor && charId !== player.char) return;
+        if (!CHARACTERS[charId] || !actorAlive(room, charId)) return;
+        const pos = actorPos(room, player, charId);
+        if (!pos) return;
+        let site = null;
+        if (action === 'plant') {
+          if (CHARACTERS[charId] !== 'insurgentes') return;
+          if (room.bomb.state !== 'carried' || room.bomb.carrierChar !== charId) return;
+          for (const [name, s] of Object.entries(BOMB_SITES)) {
+            if (Math.hypot(pos.x - s.x, pos.z - s.z) <= BOMB_SITE_RADIUS) site = name;
+          }
+          if (!site) return;
+        } else {
+          if (CHARACTERS[charId] !== 'militares') return;
+          if (room.bomb.state !== 'planted') return;
+          if (Math.hypot(pos.x - room.bomb.x, pos.z - room.bomb.z) > 4.5) return;
+          site = room.bomb.site;
+        }
+        const secs = action === 'plant' ? PLANT_SECONDS : DEFUSE_SECONDS;
+        room.bomb.action = { type: action, byChar: charId, byId: player.id, site, endsAt: Date.now() + secs * 1000 };
+        broadcastBomb(room);
+        clearTimeout(room.bombActionTimer);
+        room.bombActionTimer = setTimeout(() => {
+          room.bombActionTimer = null;
+          if (!room.bomb || !room.bomb.action || room.phase !== 'live') return;
+          const act = room.bomb.action;
+          room.bomb.action = null;
+          const p2 = actorPos(room, player, act.byChar);
+          if (!actorAlive(room, act.byChar) || !p2) { broadcastBomb(room); return; }
+          if (act.type === 'plant') {
+            const s = BOMB_SITES[act.site];
+            if (room.bomb.state !== 'carried' || room.bomb.carrierChar !== act.byChar ||
+                Math.hypot(p2.x - s.x, p2.z - s.z) > BOMB_SITE_RADIUS + 1.5) { broadcastBomb(room); return; }
+            room.bomb.state = 'planted';
+            room.bomb.site = act.site;
+            room.bomb.x = Math.max(s.x - BOMB_SITE_RADIUS, Math.min(s.x + BOMB_SITE_RADIUS, p2.x));
+            room.bomb.z = Math.max(s.z - BOMB_SITE_RADIUS, Math.min(s.z + BOMB_SITE_RADIUS, p2.z));
+            room.bomb.endsAt = Date.now() + BOMB_SECONDS * 1000;
+            clearTimers(room); // relógio da rodada para; manda o da bomba
+            room.roundEndsAt = room.bomb.endsAt;
+            clearTimeout(room.bombTimer);
+            room.bombTimer = setTimeout(() => bombExploded(room), BOMB_SECONDS * 1000);
+            broadcastBomb(room);
+            broadcast(room, { type: 'bombPlanted', site: act.site, byChar: act.byChar, endsAt: room.bomb.endsAt, bombSeconds: BOMB_SECONDS });
+          } else {
+            if (room.bomb.state !== 'planted' ||
+                Math.hypot(p2.x - room.bomb.x, p2.z - room.bomb.z) > 5.5) { broadcastBomb(room); return; }
+            room.bomb.state = 'defused';
+            broadcastBomb(room);
+            broadcast(room, { type: 'bombDefused', site: room.bomb.site, byChar: act.byChar });
+            endRound(room, 'militares', 'BOMBA DESARMADA NO SITE ' + room.bomb.site);
+          }
+        }, secs * 1000);
+        break;
+      }
+      case 'radio': {
+        /* rádio de equipe (bots/humanos): só o próprio time ouve */
+        if (!room || room.phase !== 'live') return;
+        const nowR = Date.now();
+        if (nowR - player.lastRadioAt < 2500) return;
+        player.lastRadioAt = nowR;
+        const phrase = String(msg.phrase || '').replace(/[<>]/g, '').slice(0, 80);
+        if (!phrase) return;
+        const fromChar = CHARACTERS[msg.fromChar] && CHARACTERS[msg.fromChar] === player.team
+          ? msg.fromChar : player.char;
+        for (const p of room.players.values()) {
+          if (p.id !== player.id && p.team === player.team) {
+            send(p.ws, { type: 'radio', phrase, fromChar });
+          }
+        }
         break;
       }
       case 'voice': {

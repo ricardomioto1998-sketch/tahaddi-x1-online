@@ -23,6 +23,22 @@
   var applyingRemoteGrenade = false;
   var pendingDrop = false;    // X aguardando ack do servidor
   var pendingPickup = null;   // id do drop aguardando grant
+  var bomb = null;            // estado da bomba vindo do servidor
+  var explodedRound = false;  // rodada explodiu (tempo/bomba): limpa loadout de morto
+  /* estado compartilhado com online-plus.js (bomba, espectador, progresso) */
+  window.__tahaddiOnlineState = {
+    get inMatch() { return inMatch; },
+    get isHost() { return isHost; },
+    get bomb() { return bomb; },
+    get room() { return room; },
+    get myId() { return myId; },
+    myPlayer: function () { return myPlayer(); },
+    send: function (obj) { send(obj); }
+  };
+  function setBomb(b) {
+    if (b) bomb = b;
+    if (window.__onBombState) window.__onBombState(bomb);
+  }
 
   /* ---------------- UI ---------------- */
   var css = document.createElement('style');
@@ -352,7 +368,7 @@
   $('oLeave').addEventListener('click', function () {
     if (B.setMatchEndsAt) B.setMatchEndsAt(null);
     send({ type: 'leave' });
-    room = null; inMatch = false;
+    room = null; inMatch = false; window.__tahaddiOnlineActive = false;
     $('onlineLobby').style.display = 'none';
     $('onlineHome').style.display = 'block';
     hud.style.display = 'none';
@@ -596,6 +612,9 @@
     var me = myPlayer();
     if (!me) return;
     inMatch = true;
+    window.__tahaddiOnlineActive = true;
+    explodedRound = false;
+    if (msg.bomb) setBomb(msg.bomb);
     deathSentFor = {};
     pendingDrop = false; pendingPickup = null;
     if (B.clearWeaponDrops) B.clearWeaponDrops();
@@ -618,8 +637,8 @@
     hud.textContent = (msg.name ? msg.name.toUpperCase() + ' · ' : 'SALA ' + msg.code + ' · ') +
       sizeLabel(msg.size || 5) + (isHost ? ' · VOCÊ É O DONO' : '');
     if (B.setTeamSize) B.setTeamSize(msg.size || 5, me.char, humanChars());
-    // relógio da partida (3 min) autoritativo: mesmo tempo p/ todos
-    if (B.setMatchEndsAt) B.setMatchEndsAt(msg.matchEndsAt || null);
+    // relógio da RODADA (1 min) autoritativo: mesmo tempo p/ todos
+    if (B.setMatchEndsAt) B.setMatchEndsAt(msg.roundEndsAt || msg.matchEndsAt || null);
     B.startMatch();
     if (msg.rejoin) {
       reconnectInfo = null;
@@ -712,7 +731,10 @@
       case 'matchStart': startOnlineMatch(msg); break;
       case 'phase': {
         serverPhase = msg.phase;
-        if (msg.matchEndsAt && B.setMatchEndsAt) B.setMatchEndsAt(msg.matchEndsAt);
+        if (msg.bomb) setBomb(msg.bomb);
+        if (msg.phase === 'live' && (msg.roundEndsAt || msg.endsAt) && B.setMatchEndsAt) {
+          B.setMatchEndsAt(msg.roundEndsAt || msg.endsAt);
+        }
         if (!inMatch) break;
         if (msg.score) {
           B.score = {
@@ -725,7 +747,17 @@
           bypass.begin = true;
           B.beginRound(false);
           bypass.begin = false;
+          if (typeof msg.seconds === 'number') B.roundTimer = msg.seconds; // 60s online
+          if (window.__onOnlineRoundLive) window.__onOnlineRoundLive(msg);
         } else if (msg.phase === 'buy' && B.phase !== 'buy') {
+          if (B.clearExplode) B.clearExplode();
+          if (explodedRound && !B.player.alive) {
+            // morreu na rodada que explodiu: perde arma/colete/granadas
+            if (B.resetPlayerWeapons) B.resetPlayerWeapons();
+            B.player.armor = 0; B.player.helmet = false;
+            B.player.nades = { he: 0, flash: 0, smoke: 0 };
+          }
+          explodedRound = false;
           bypass.after = true;
           B.afterRoundOver();
           bypass.after = false;
@@ -737,12 +769,38 @@
         break;
       }
       case 'mapExplode': {
-        // tempo da partida esgotou: mapa explode p/ todos; o servidor
-        // manda um novo matchStart (partida do zero) logo depois
+        // tempo da RODADA esgotou (ou a bomba explodiu): mapa explode p/
+        // todos; o servidor manda a próxima rodada (compra) logo depois
         serverPhase = 'explode';
+        explodedRound = true;
         deathSentFor = {};
         pendingDrop = false; pendingPickup = null;
+        window.__explodeReason = msg.scope === 'bomb'
+          ? 'A BOMBA EXPLODIU · TERRORISTAS VENCEM A RODADA'
+          : '1 MINUTO SEM VENCEDOR · PRÓXIMA RODADA';
         if (inMatch && B.explodeMap) B.explodeMap();
+        break;
+      }
+      case 'bombState':
+        setBomb(msg.bomb);
+        break;
+      case 'bombPlanted':
+        if (bomb) { bomb.state = 'planted'; bomb.site = msg.site; bomb.endsAt = msg.endsAt; }
+        if (B.setMatchEndsAt) B.setMatchEndsAt(msg.endsAt);
+        B.roundTimer = msg.bombSeconds || 35;
+        B.showBanner('💣 BOMBA PLANTADA NO SITE ' + msg.site,
+          B.selTeam === 'militares' ? 'DESARME COM [F] PERTO DA BOMBA' : 'DEFENDA ATÉ EXPLODIR', 2600);
+        if (B.SFX.count) B.SFX.count(true);
+        setBomb(bomb);
+        break;
+      case 'bombDefused':
+        B.showBanner('🛡 BOMBA DESARMADA', 'MILITARES VENCEM A RODADA', 2200);
+        break;
+      case 'radio': {
+        if (!inMatch) break;
+        var rf = B.fighterByChar(msg.fromChar);
+        B.addKillfeed('📻 <b>' + (rf ? rf.cfg.name : 'EQUIPE') + '</b>: ' + msg.phrase);
+        if (B.SFX.radio) B.SFX.radio();
         break;
       }
       case 'roundEnd': {
@@ -754,11 +812,12 @@
         break;
       }
       case 'matchEnd':
+        if (window.__onOnlineMatchEnd) window.__onOnlineMatchEnd(msg);
         if (B.setMatchEndsAt) B.setMatchEndsAt(null);
         bypass.after = true;
         B.afterRoundOver(); // mostra a tela de vitória/derrota do jogo
         bypass.after = false;
-        inMatch = false;
+        inMatch = false; window.__tahaddiOnlineActive = false;
         if (B.clearWeaponDrops) B.clearWeaponDrops();
         hud.style.display = 'none';
         setTimeout(function () {
@@ -971,7 +1030,13 @@
           attackerChar: opts.attacker === 'player' ? (me ? me.char : B.selChar)
             : (opts.attackerFighter ? opts.attackerFighter.cfg.id : '')
         });
-        if (opts.attacker === 'player' && opts.feedback) B.showToast('ACERTOU ' + f.cfg.name);
+        if (opts.attacker === 'player' && opts.feedback) {
+          var zone = opts.zone || 'chest';
+          if (B.showHitmarker) B.showHitmarker(f.hp - dmg <= 0, zone === 'head');
+          if (B.showDmgPop) B.showDmgPop(dmg, zone);
+          if (zone === 'head' && B.SFX.headshot) B.SFX.headshot();
+          else if (B.SFX.hit) B.SFX.hit();
+        }
         return true;
       }
       return false;

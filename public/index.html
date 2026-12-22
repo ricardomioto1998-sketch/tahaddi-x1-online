@@ -4489,6 +4489,20 @@ function playerShoot(){if(window.__OH&&window.__OH.playerShoot)window.__OH.playe
   player.recoil=Math.min(1,player.recoil+w.recoil);
   player.recoilShots=(player.recoilShots||0)+1;
   var recoilPattern=[0,0.4,-0.5,0.9,-1.1,0.6,-0.8,1.2,-0.4,0.3];
+  if(window.__tahaddiOnlineActive){
+    /* online: padrão de recuo próprio por arma (aprendível, estilo CS) */
+    var ONLINE_RECOIL={
+      glock:[0,.2,-.3,.5,-.4,.3],usp:[0,.1,-.2,.3,-.2,.15],
+      p250:[0,.5,-.7,.9,-.8,.6],deagle:[0,.8,-1.1,1.2,-.9,.7],
+      nova:[0,1,-1.2,1.1,-.8],xm:[0,.9,-1.1,1.3,-1,.8],
+      mp5:[0,.3,-.4,.7,-.9,.5,-.6,.8],p90:[0,.2,-.3,.5,-.7,.9,-1.1,.6,-.4,.3],
+      galil:[0,.4,-.6,1,-1.3,.8,-.9,1.2,-.5,.4],
+      ak:[0,.5,-.8,1.2,-1.5,1,-1.1,1.4,-.7,.5,-.4,.6],
+      m4:[0,.3,-.5,.8,-1,.7,-.8,1,-.4,.3],
+      scout:[0,.9,-1.2,1],awp:[0,1.2,-1.5,1.3],knife:[0]
+    };
+    recoilPattern=ONLINE_RECOIL[player.current]||recoilPattern;
+  }
   var rp=recoilPattern[player.recoilShots%recoilPattern.length];
   player.pitch=clamp(player.pitch+w.kick*rand(0.85,1.2)*(player.ads>0.5?0.55:1),-1.45,1.45);
   player.yaw+=rp*w.kick*0.22*(player.ads>0.5?0.5:1)+rand(-0.0016,0.0016)*(w.model===1?2.2:1);
@@ -4654,6 +4668,8 @@ function killFighter(f,opts){if(window.__OH&&window.__OH.killFighter)window.__OH
     (opts.weaponName?'<em>'+opts.weaponName+'</em> ▸ ':'')+
     '<span class="'+victimCls+'">'+f.cfg.name+'</span>'+(headshot?' · HEADSHOT':''));
   updatePips();updateHUD();
+  if(window.__onKillEvent)window.__onKillEvent({victim:f.cfg.id,headshot:headshot,
+    byPlayer:opts.attacker==='player',victimTeam:f.team});
   checkRoundEnd();
 }
 function damagePlayer(dmg,opts){if(window.__OH&&window.__OH.damagePlayer&&window.__OH.damagePlayer(dmg,opts))return;
@@ -4694,6 +4710,8 @@ function killPlayer(opts){if(window.__OH&&window.__OH.killPlayer)window.__OH.kil
     'ASSISTINDO SEU TIME · '+aliveCount(selTeam)+' ALIADOS VIVOS',2400);
   touchAds=false;$('btnAds').classList.remove('on');
   updatePips();updateHUD();
+  if(window.__onKillEvent)window.__onKillEvent({victim:selChar,headshot:headshot,
+    byPlayer:false,selfDeath:true,victimTeam:selTeam});
   checkRoundEnd();
 }
 function awardMoney(amount,reason){
@@ -5318,6 +5336,7 @@ function botRadioCallout(f){
   radioLastPhrase=i;
   var phrase=RADIO_PHRASES[i];
   addKillfeed('📻 <b>'+f.cfg.name+'</b>: '+phrase);
+  if(window.__onBotRadio)window.__onBotRadio(f,phrase);
   if(SFX.radio)SFX.radio();
   try{
     if(window.speechSynthesis&&AC){
@@ -5336,6 +5355,10 @@ function botRadioCallout(f){
    lado inimigo; caça à última posição com busca nos POIs vizinhos; quando o
    segmento direto está bloqueado, segue o caminho do grafo (A*). */
 function patrolObjective(f){
+  if(window.__bombObjectiveFor){
+    var bombObj=window.__bombObjectiveFor(f);
+    if(bombObj)return bombObj;
+  }
   var side=roundSpawnSide[f.team]||(f.team==='insurgentes'?1:-1);
   var toward=-side;
   if(Math.random()<0.5&&navNodes.length){
@@ -5987,7 +6010,9 @@ function updatePlayer(dt){
       REDUCED?0:strafeLean+(player.sliding>0?0.055:0));
   }else{
     /* espectador: câmera atrás de um aliado vivo */
-    var ally=myTeamFighters().filter(function(f){return f.alive&&!f.isPlayer;})[0];
+    var specAllies=myTeamFighters().filter(function(f){return f.alive&&!f.isPlayer;});
+    var ally=specAllies.filter(function(f){return f.cfg.id===window.__spectateChar;})[0]||specAllies[0];
+    if(ally)window.__spectateChar=ally.cfg.id;
     if(ally){
       var back=new THREE.Vector3(Math.sin(ally.yaw),0,Math.cos(ally.yaw));
       var camPos=ally.pos.clone().addScaledVector(back,-4.6);
@@ -6232,7 +6257,9 @@ function updateFrameHUD(dt){
   $('matchTimer').style.color=phase==='live'&&roundTimer<15?'#e5484d':'#fff';
   var mcRem=matchClockRemaining();
   var mcEl=$('matchClock');
-  mcEl.textContent='⏱ PARTIDA '+fmtTime(mcRem);
+  mcEl.textContent=window.__tahaddiOnlineActive
+    ?(phase==='live'?'⏱ RODADA '+fmtTime(mcRem):'⏱ RODADA 1:00')
+    :'⏱ PARTIDA '+fmtTime(mcRem);
   mcEl.classList.toggle('urgent',mcRem<=30&&state==='playing');
   $('staminaBar').style.width=(player.stamina*100)+'%';
   $('btnSprint').classList.toggle('sprinting-now',player.sprinting&&speed>5.5);
@@ -6789,6 +6816,18 @@ function setMatchEndsAt(ms){
 }
 function updateMatchClock(dt){
   if(state!=='playing'||matchExploding)return;
+  if(window.__tahaddiOnlineActive){
+    /* online: relógio da RODADA (1 min) do servidor; ele manda explodir.
+       Aqui só apita nos últimos 10s, sem explodir localmente. */
+    if(phase!=='live')return;
+    var remO=matchClockRemaining();
+    var secsO=Math.ceil(remO);
+    if(remO<=10&&secsO>=1&&secsO!==matchLastBeep){
+      matchLastBeep=secsO;SFX.count(secsO===1);
+      if(secsO===10)showToast('⏱ 10s — SE NINGUÉM VENCER, O MAPA EXPLODE');
+    }
+    return;
+  }
   if(!matchEndsAt){
     matchClock-=dt;
     if(matchClock<=0){matchClock=0;explodeMap();return;}
@@ -6813,7 +6852,8 @@ function explodeMap(){
   buyMenuOpen=false;$('buyMenu').classList.add('hidden');
   mouseDown=false;adsDown=false;touchFire=false;pendingShot=false;
   showBanner('💥 O MAPA <em>EXPLODIU!</em>',
-    'TEMPO DA PARTIDA ESGOTADO · NOVA PARTIDA DO ZERO',3400);
+    window.__explodeReason||'TEMPO DA PARTIDA ESGOTADO · NOVA PARTIDA DO ZERO',3400);
+  window.__explodeReason=null;
   SFX.explosion(0);
   setTimeout(function(){if(matchExploding)SFX.explosion(6);},420);
   setTimeout(function(){if(matchExploding)SFX.explosion(12);},950);
@@ -7523,6 +7563,12 @@ window.__tahaddiBridge={
   setMatchEndsAt:setMatchEndsAt,explodeMap:explodeMap,
   get matchClockRemaining(){return matchClockRemaining();},
   get matchExploding(){return matchExploding;},
+  clearExplode:function(){matchExploding=false;explodeT=0;
+    $('fadeBlack').style.opacity=0;$('flashWhite').style.opacity=0;},
+  get roundTimer(){return roundTimer;},set roundTimer(v){roundTimer=v;},
+  showHitmarker:showHitmarker,showDmgPop:showDmgPop,
+  resetPlayerWeapons:resetPlayerWeapons,renderer:renderer,
+  get sun(){return sun;},get hemi(){return hemi;},get dustGeo(){return dustGeo;},
   killFighter:killFighter,spawnGrenade:spawnGrenade,fighterByChar:fighterByChar,
   charById:charById,enterImmersive:enterImmersive,showBanner:showBanner,
   showToast:showToast,addKillfeed:addKillfeed,updateHUD:updateHUD,
@@ -7643,7 +7689,8 @@ window.__tahaddi={
 })();
 </script>
 <script src="enhancements.js?v=20261221"></script>
-<script src="online.js?v=20261221"></script>
+<script src="online.js?v=20261222"></script>
+<script src="online-plus.js?v=20261222"></script>
 <script>
 /* Fallback: o botão online nunca some; se online.js falhar/atrasar, avisa e tenta de novo. */
 (function(){var b=document.getElementById('btnOnline');if(!b)return;b.style.display='';

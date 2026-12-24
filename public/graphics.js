@@ -5,9 +5,9 @@
   var T = window.THREE, ctx = null;
   var TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
   var LEVELS = {
-    low:    { ratio: 0.8,  shadow: 0,    radius: 0,  lights: 0, env: false, relief: false, label: 'BAIXO' },
-    medium: { ratio: 1.0,  shadow: 1024, radius: 34, lights: 2, env: true,  relief: true,  label: 'MÉDIO' },
-    high:   { ratio: 1.5,  shadow: 2048, radius: 42, lights: 4, env: true,  relief: true,  label: 'ALTO' }
+    low:    { ratio: 1.0,  shadow: 0,    radius: 0,  lights: 0, env: false, relief: false, label: 'BAIXO' },
+    medium: { ratio: 1.5,  shadow: 1024, radius: 34, lights: 2, env: true,  relief: true,  label: 'MÉDIO' },
+    high:   { ratio: 2.0,  shadow: 2048, radius: 42, lights: 4, env: true,  relief: true,  label: 'ALTO' }
   };
   function load(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -238,7 +238,7 @@
   /* ---------- qualidade ---------- */
   function apply() {
     var q = LEVELS[level], R = ctx.renderer;
-    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? Math.min(q.ratio, 1.3) : q.ratio));
+    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? Math.min(q.ratio, 1.75) : q.ratio));
     R.setSize(window.innerWidth, window.innerHeight);
     R.shadowMap.enabled = q.shadow > 0;
     var sun = ctx.sun, sh = sun.shadow;

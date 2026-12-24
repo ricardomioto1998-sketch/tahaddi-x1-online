@@ -979,8 +979,8 @@
       if (!f.alive) {
         f.deadT += dt;
         var fall = Math.min(1, f.deadT * 2.6);
-        g.rotation.x = -fall * Math.PI / 2 * 0.94;
-        g.position.copy(f.pos);
+        g.rotation.order = 'YXZ'; g.rotation.x = -fall * Math.PI / 2 * 0.96;
+        g.position.copy(f.pos); g.position.y += fall * 0.17;
         f.tag.sprite.visible = false;
         return true;
       }
@@ -1000,16 +1000,11 @@
         f.crouchT = st.crouch ? Math.min(1, f.crouchT + dt * 8) : Math.max(0, f.crouchT - dt * 8);
         f.speedNow = st.speed || 0;
       }
-      f.walkPhase += dt * (2 + f.speedNow * 1.6);
-      var sw = f.speedNow > 0.4 ? Math.sin(f.walkPhase) * 0.55 : 0;
-      f.model.legL.hip.rotation.x = sw;
-      f.model.legR.hip.rotation.x = -sw;
-      f.model.legL.knee.rotation.x = Math.max(0, -sw) * 0.8;
-      f.model.legR.knee.rotation.x = Math.max(0, sw) * 0.8;
-      f.model.hips.position.y = 0.98 - f.crouchT * 0.34;
+      f.fireFlash = Math.max(0, f.fireFlash - dt);
+      TahaddiHuman.animate(f, dt, { grounded: !(B.groundHeightAt && st && st.pos && st.pos.y - B.groundHeightAt(f.pos.x, f.pos.z, f.pos.y) > 0.35),
+        crouch: f.crouchT, fire: f.fireFlash > 0 });
       g.position.copy(f.pos);
       g.rotation.y = f.yaw;
-      f.fireFlash = Math.max(0, f.fireFlash - dt);
       if (f.fireFlash <= 0) f.model.flash.material.opacity = 0;
       f.tag.sprite.position.set(f.pos.x, f.pos.y + 2.25 - f.crouchT * 0.4, f.pos.z);
       var distP = f.pos.distanceTo(B.player.pos);

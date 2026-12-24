@@ -102,9 +102,9 @@
     nodes.forEach(function (node) {
       var by = new Map();
       node.children.slice().forEach(function (c) {
-        if (!c.isMesh || c === model.flash || c.children.length) return;
+        if (!c.isMesh || c.isSkinnedMesh || c === model.flash || c.children.length) return;
         var m = c.material;
-        var key = m.color.getHex() + '|' + m.roughness + '|' + m.metalness + '|' + c.castShadow;
+        var key = m.color.getHex() + '|' + m.roughness + '|' + m.metalness + '|' + m.side + '|' + c.castShadow;
         if (!by.has(key)) by.set(key, []);
         by.get(key).push(c);
       });

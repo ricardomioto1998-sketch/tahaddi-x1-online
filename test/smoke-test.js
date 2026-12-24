@@ -77,7 +77,7 @@ async function waitFrom(c, mark, type, pred, timeout = 5000) {
       !online.data.includes('oCharPrev') && !online.data.includes('lCharNext') &&
       online.data.includes('oCharGrid') && online.data.includes('oCharCard'));
     check('tela principal primeiro: Modo Casual + Modo Online',
-      home.data.includes('MODO CASUAL') && home.data.includes('MODO ONLINE') && home.data.includes('btnOnline'));
+      home.data.includes('JOGAR ONLINE') && home.data.includes('▶ JOGAR') && home.data.includes('btnOnline'));
     check('painel online abre/fecha com X (não sobrepõe ao abrir)',
       online.data.includes('oClose') && online.data.includes('openOnlinePanel') &&
       online.data.includes('closeOnlinePanel') && online.data.includes('#onlineUI{position:fixed;inset:0;z-index:60;display:none'));

@@ -1,0 +1,46 @@
+/* TAHADDI — tela inicial simplificada: menu à esquerda, personagem 3D ao lado */
+#menu{justify-content:flex-start !important;align-items:stretch !important;padding:0 !important;
+  background:linear-gradient(90deg,rgba(9,10,12,.92) 0,rgba(9,10,12,.78) 400px,rgba(9,10,12,0) 620px) !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;}
+#menu .panel{width:400px !important;max-width:100vw;margin:0 !important;padding:18px 22px 20px !important;background:none !important;border:0 !important;box-shadow:none !important;
+  overflow-y:auto;display:flex;flex-direction:column;gap:10px;justify-content:safe center;}
+#menu .panel>*{flex:none;}
+#menu .slogan,#menu .secLab,#menu .controlsGrid,#menu .mcTag,#menu .mapCard img,#menu .mcDesc,#menu .tDesc,#menu .cDesc,#menu .charTeamLab,#menu #diffDesc,#menu .modeBtn small,#menu .panel>.foot,#menu .footNote,#menu .hint{display:none !important;}
+#menu .brandHero{margin:0;text-align:left;}
+#menu .brandLogo{width:190px !important;max-height:128px;object-fit:contain;display:block;margin:0 auto;}
+#menu .modeRow{display:flex;flex-direction:column;gap:8px;margin:0;}
+#menu .modeBtn{margin:0;border-radius:10px;font-size:19px;padding:13px;}
+#menu #btnPlay{background:linear-gradient(180deg,#e2b76a,#b4833a);border-color:#f3d597;color:#17120a;font-size:24px;}
+#menu .mapCards,#menu .teamRow,#menu .diffRow{display:flex !important;gap:6px;margin:0;}
+#menu .mapCards>*,#menu .teamRow>*,#menu .diffRow>*{flex:1;min-width:0;margin:0;}
+#menu .mapCard,#menu .teamBtn,#menu .diffBtn{padding:8px 4px;border-radius:8px;text-align:center;min-height:0;border-width:1px;background:rgba(20,21,24,.75);}
+#menu .mapCard .mcBody{padding:0;}
+#menu .mapCard .mcName,#menu .teamBtn .tName{font-size:14px;letter-spacing:.08em;}
+#menu .diffBtn{font-size:12px;}
+#menu .sel{background:rgba(201,154,80,.3) !important;border-color:#f0d08e !important;}
+#menu .charGrid{margin:0;}
+#menu .charLineup{display:block;}
+#menu .charRow{display:grid !important;grid-template-columns:repeat(6,1fr);gap:5px;}
+#menu .charPickCard{padding:0 !important;min-width:0 !important;min-height:0 !important;width:auto !important;border-radius:8px;overflow:hidden;}
+#menu .charPickCard .fig{height:auto !important;margin:0;}
+#menu .charPickCard .fig img{width:100%;height:auto;display:block;}
+#menu .charPickCard .cName{font-size:9.5px !important;letter-spacing:0 !important;padding:2px 0 3px;}
+#menu .playRow{margin:0;justify-content:center;}
+#menu #btnMusic{font-size:12px;opacity:.75;padding:5px 10px;}
+.charPickCard .fig img{width:100%;height:100%;object-fit:contain;}
+#compass{display:none !important;}
+@media (max-height:620px){
+  #menu .panel{gap:6px;padding:8px 16px !important;justify-content:flex-start;}
+  #menu .brandLogo{width:100px !important;max-height:56px;}
+  #menu .modeRow{flex-direction:row;} #menu .modeRow>*{flex:1;}
+  #menu .modeBtn,#menu #btnPlay{font-size:14px;padding:9px 4px;}
+}
+@media (max-width:700px){
+  #menu{align-items:flex-end !important;background:linear-gradient(0deg,rgba(9,10,12,.94) 0,rgba(9,10,12,.8) 55%,rgba(9,10,12,0) 75%) !important;}
+  #menu .panel{width:100vw !important;max-height:66vh;margin-top:auto !important;justify-content:flex-start;}
+  #menu .brandLogo{display:none;}
+}
+#menu .modeRow>*,#menu .modeBtn{flex:none !important;height:auto !important;min-height:0 !important;width:100% !important;transform:none !important;clip-path:none !important;}
+#menu .modeBtn>*{transform:none !important;}
+@media (max-height:620px){
+  #menu .modeRow>*,#menu .modeRow .modeBtn{flex:1 1 0 !important;width:auto !important;min-width:0 !important;letter-spacing:.05em;}
+}

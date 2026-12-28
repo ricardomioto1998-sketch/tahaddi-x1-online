@@ -615,7 +615,7 @@ async function waitFrom(c, mark, type, pred, timeout = 5000) {
 
     // ---- Rodada de 1 min (env curta): explode -> próxima rodada ----
     // Servidor separado com relógios curtos (env de teste); produção:
-    // rodada 60s, bomba 35s, plantar 3.2s, defusar 5s.
+    // rodada 180s, bomba 60s, plantar 3.2s, defusar 5s.
     const boomServer = spawn('node', ['server.js'], {
       cwd: __dirname + '/..',
       env: { ...process.env, PORT: '3458', TAHADDI_ROUND_SECONDS: '4',

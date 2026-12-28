@@ -15,17 +15,17 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const BUY_SECONDS = 15;
-/* Cronômetro POR RODADA (online): 1 minuto de rodada viva. Se ninguém
+/* Cronômetro POR RODADA (online): 3 minutos de rodada viva. Se ninguém
    vencer nesse tempo, o mapa explode e a próxima rodada começa.
    (Env só p/ teste automatizado; produção = 60s.) */
-const ROUND_SECONDS = Math.max(3, parseInt(process.env.TAHADDI_ROUND_SECONDS, 10) || 60);
+const ROUND_SECONDS = Math.max(3, parseInt(process.env.TAHADDI_ROUND_SECONDS, 10) || 180);
 const OVER_SECONDS = 4;
 const WIN_ROUNDS = 6;
 const EXPLODE_SECONDS = Math.max(1, parseInt(process.env.TAHADDI_EXPLODE_SECONDS, 10) || 4);
 /* Modo bomba (online): Terroristas plantam em A ou B, Militares defusam. */
 const BOMB_SITES = { A: { x: -42, z: 0 }, B: { x: 42, z: 0 } };
 const BOMB_SITE_RADIUS = 11;
-const BOMB_SECONDS = Math.max(3, parseInt(process.env.TAHADDI_BOMB_SECONDS, 10) || 35);
+const BOMB_SECONDS = Math.max(3, parseInt(process.env.TAHADDI_BOMB_SECONDS, 10) || 60);
 const PLANT_SECONDS = Math.max(0.2, parseFloat(process.env.TAHADDI_PLANT_SECONDS) || 3.2);
 const DEFUSE_SECONDS = Math.max(0.2, parseFloat(process.env.TAHADDI_DEFUSE_SECONDS) || 5);
 
@@ -361,7 +361,7 @@ function setPhase(room, phase, seconds) {
     room.timer = setTimeout(() => startLive(room), seconds * 1000);
   } else if (phase === 'live') {
     room.timer = setTimeout(() => {
-      /* 1 minuto sem vencedor: o mapa explode e vem a próxima rodada.
+      /* 3 minutos sem vencedor: o mapa explode e vem a próxima rodada.
          Com a bomba plantada o relógio da bomba manda (timer trocado). */
       if (room.bomb && room.bomb.state === 'planted') return;
       explodeRound(room);

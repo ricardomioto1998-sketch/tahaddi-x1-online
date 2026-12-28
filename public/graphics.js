@@ -309,7 +309,7 @@
   }
 
   function buildUI() {
-    fpsEl = document.createElement('div');
+    fpsEl = document.createElement('div'); fpsEl.id = 'fpsBadge';
     fpsEl.style.cssText = 'position:fixed;right:10px;top:66px;z-index:6;display:none;pointer-events:none;font:11px monospace;color:#f4ead2;background:rgba(0,0,0,.45);padding:3px 7px;border-radius:4px';
     document.body.appendChild(fpsEl);
     var grid = document.querySelector('#settingsMenu .setGrid');

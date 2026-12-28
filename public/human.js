@@ -9,7 +9,7 @@
   var NRM = (function () { var g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(POS, 3)); g.setIndex(new T.BufferAttribute(IDX, 1)); g.computeVertexNormals(); return g.attributes.normal.array; })();
 
   /* cada personagem usa a própria imagem de referência como textura */
-  var SKIN = { dune: ['nomad', 0xcdb4ac], atlas: ['ghost', 0xaabbdd] };
+  var SKIN = { dune: ['nomad', 0xcdb4ac], atlas: ['ghost', 0xc6d6f6] };
   var mats = {}, geos = {}, loading = 0, onReady = [];
   function arr(s) { return bytes(s); }
   function material(key, tint) {
@@ -18,7 +18,7 @@
     var tex = new T.TextureLoader().load('tex/' + key + '.jpg?v=3', done, undefined, done);
     function done() { if (--loading === 0) { cache = {}; onReady.forEach(function (f) { f(); }); } }
     tex.colorSpace = T.SRGBColorSpace; tex.flipY = false; tex.anisotropy = 8;
-    var m = new T.MeshStandardMaterial({ map: tex, color: tint, roughness: 0.82, metalness: 0.04, emissive: 0x333333, emissiveMap: tex });
+    var m = new T.MeshStandardMaterial({ map: tex, color: tint, roughness: 0.82, metalness: 0.04, emissive: key === 'ghost' ? 0x8c8c94 : 0x333333, emissiveMap: tex });
     m.onBeforeCompile = function (s) {
       s.vertexShader = 'attribute vec4 backc; attribute vec2 uvside; attribute float sidew; varying vec4 vBack; varying vec3 vRest; varying vec2 vUvS; varying float vS;\n' +
         s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBack = backc; vRest = position; vUvS = uvside; vS = sidew;');
@@ -122,7 +122,7 @@
     try {
       if (!pr) {
         pr = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-        pr.setSize(200, 260); pr.toneMapping = T.ACESFilmicToneMapping; pr.toneMappingExposure = 1.2;
+        pr.setSize(200, 260); pr.toneMapping = T.ACESFilmicToneMapping; pr.toneMappingExposure = 1.4;
         scene = new T.Scene();
         scene.add(new T.HemisphereLight(0xdfeaff, 0x6b5030, 1.5));
         var key = new T.DirectionalLight(0xffe6c0, 2.6); key.position.set(2, 3, 3); scene.add(key);

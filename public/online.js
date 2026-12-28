@@ -187,7 +187,7 @@
       cur = B.CHARACTERS.filter(function (c) { return c.team === team; })[0];
       $('oChar').value = cur.id;
     }
-    $('oCharGrid').innerHTML = ['insurgentes', 'militares'].map(function (t) {
+    $('oCharGrid').innerHTML = [team].map(function (t) {
       return '<div class="oTeamLab">' + teamDisplayName(t) + '</div><div class="oCharGrid">' +
         B.CHARACTERS.filter(function (c) { return c.team === t; })
           .map(function (c) { return charCardHtml(c, c.id === $('oChar').value, false); }).join('') +
@@ -777,7 +777,7 @@
         pendingDrop = false; pendingPickup = null;
         window.__explodeReason = msg.scope === 'bomb'
           ? 'A BOMBA EXPLODIU · TERRORISTAS VENCEM A RODADA'
-          : '1 MINUTO SEM VENCEDOR · PRÓXIMA RODADA';
+          : '3 MINUTOS SEM VENCEDOR · PRÓXIMA RODADA';
         if (inMatch && B.explodeMap) B.explodeMap();
         break;
       }
@@ -787,14 +787,10 @@
       case 'bombPlanted':
         if (bomb) { bomb.state = 'planted'; bomb.site = msg.site; bomb.endsAt = msg.endsAt; }
         if (B.setMatchEndsAt) B.setMatchEndsAt(msg.endsAt);
-        B.roundTimer = msg.bombSeconds || 35;
-        B.showBanner('💣 BOMBA PLANTADA NO SITE ' + msg.site,
-          B.selTeam === 'militares' ? 'DESARME COM [F] PERTO DA BOMBA' : 'DEFENDA ATÉ EXPLODIR', 2600);
-        if (B.SFX.count) B.SFX.count(true);
-        setBomb(bomb);
+        B.roundTimer = msg.bombSeconds || 60;
+        setBomb(bomb); // online-plus anuncia (voz, som e faixa)
         break;
       case 'bombDefused':
-        B.showBanner('🛡 BOMBA DESARMADA', 'MILITARES VENCEM A RODADA', 2200);
         break;
       case 'radio': {
         if (!inMatch) break;

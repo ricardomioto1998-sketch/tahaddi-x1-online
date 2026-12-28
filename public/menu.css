@@ -1,46 +1,133 @@
-/* TAHADDI — tela inicial simplificada: menu à esquerda, personagem 3D ao lado */
+/* TAHADDI — tela inicial, escolha de personagem, sala online e HUD */
 #menu{justify-content:flex-start !important;align-items:stretch !important;padding:0 !important;
-  background:linear-gradient(90deg,rgba(9,10,12,.92) 0,rgba(9,10,12,.78) 400px,rgba(9,10,12,0) 620px) !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;}
-#menu .panel{width:400px !important;max-width:100vw;margin:0 !important;padding:18px 22px 20px !important;background:none !important;border:0 !important;box-shadow:none !important;
-  overflow-y:auto;display:flex;flex-direction:column;gap:10px;justify-content:safe center;}
+  background:linear-gradient(90deg,rgba(9,10,12,.94) 0,rgba(9,10,12,.82) 400px,rgba(9,10,12,0) 640px) !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;}
+#menu .panel{width:400px !important;max-width:100vw;margin:0 !important;padding:14px 22px !important;background:none !important;border:0 !important;box-shadow:none !important;
+  overflow-y:auto;display:flex;flex-direction:column;gap:9px;justify-content:safe center;}
 #menu .panel>*{flex:none;}
 #menu .slogan,#menu .secLab,#menu .controlsGrid,#menu .mcTag,#menu .mapCard img,#menu .mcDesc,#menu .tDesc,#menu .cDesc,#menu .charTeamLab,#menu #diffDesc,#menu .modeBtn small,#menu .panel>.foot,#menu .footNote,#menu .hint{display:none !important;}
-#menu .brandHero{margin:0;text-align:left;}
-#menu .brandLogo{width:190px !important;max-height:128px;object-fit:contain;display:block;margin:0 auto;}
+#menu .brandHero{margin:0;justify-content:center;}
+#menu .brandLogo{width:170px !important;max-height:104px;object-fit:contain;display:block;margin:0 auto;}
+
+/* botões principais */
 #menu .modeRow{display:flex;flex-direction:column;gap:8px;margin:0;}
-#menu .modeBtn{margin:0;border-radius:10px;font-size:19px;padding:13px;}
-#menu #btnPlay{background:linear-gradient(180deg,#e2b76a,#b4833a);border-color:#f3d597;color:#17120a;font-size:24px;}
-#menu .mapCards,#menu .teamRow,#menu .diffRow{display:flex !important;gap:6px;margin:0;}
-#menu .mapCards>*,#menu .teamRow>*,#menu .diffRow>*{flex:1;min-width:0;margin:0;}
-#menu .mapCard,#menu .teamBtn,#menu .diffBtn{padding:8px 4px;border-radius:8px;text-align:center;min-height:0;border-width:1px;background:rgba(20,21,24,.75);}
-#menu .mapCard .mcBody{padding:0;}
-#menu .mapCard .mcName,#menu .teamBtn .tName{font-size:14px;letter-spacing:.08em;}
-#menu .diffBtn{font-size:12px;}
-#menu .sel{background:rgba(201,154,80,.3) !important;border-color:#f0d08e !important;}
-#menu .charGrid{margin:0;}
-#menu .charLineup{display:block;}
-#menu .charRow{display:grid !important;grid-template-columns:repeat(6,1fr);gap:5px;}
-#menu .charPickCard{padding:0 !important;min-width:0 !important;min-height:0 !important;width:auto !important;border-radius:8px;overflow:hidden;}
-#menu .charPickCard .fig{height:auto !important;margin:0;}
-#menu .charPickCard .fig img{width:100%;height:auto;display:block;}
-#menu .charPickCard .cName{font-size:9.5px !important;letter-spacing:0 !important;padding:2px 0 3px;}
-#menu .playRow{margin:0;justify-content:center;}
-#menu #btnMusic{font-size:12px;opacity:.75;padding:5px 10px;}
-.charPickCard .fig img{width:100%;height:100%;object-fit:contain;}
-#compass{display:none !important;}
-@media (max-height:620px){
-  #menu .panel{gap:6px;padding:8px 16px !important;justify-content:flex-start;}
-  #menu .brandLogo{width:100px !important;max-height:56px;}
-  #menu .modeRow{flex-direction:row;} #menu .modeRow>*{flex:1;}
-  #menu .modeBtn,#menu #btnPlay{font-size:14px;padding:9px 4px;}
-}
-@media (max-width:700px){
-  #menu{align-items:flex-end !important;background:linear-gradient(0deg,rgba(9,10,12,.94) 0,rgba(9,10,12,.8) 55%,rgba(9,10,12,0) 75%) !important;}
-  #menu .panel{width:100vw !important;max-height:66vh;margin-top:auto !important;justify-content:flex-start;}
-  #menu .brandLogo{display:none;}
-}
-#menu .modeRow>*,#menu .modeBtn{flex:none !important;height:auto !important;min-height:0 !important;width:100% !important;transform:none !important;clip-path:none !important;}
+#menu .modeRow>*,#menu .modeBtn{flex:none !important;width:100% !important;height:46px !important;min-height:0 !important;margin:0 !important;padding:0 12px !important;
+  transform:none !important;clip-path:none !important;border-radius:10px !important;font-size:17px !important;letter-spacing:.14em;display:flex;align-items:center;justify-content:center;}
 #menu .modeBtn>*{transform:none !important;}
-@media (max-height:620px){
-  #menu .modeRow>*,#menu .modeRow .modeBtn{flex:1 1 0 !important;width:auto !important;min-width:0 !important;letter-spacing:.05em;}
+#menu #btnPlay{background:linear-gradient(180deg,#ecc57c,#b4833a) !important;border:1px solid #f6dca2 !important;color:#17120a !important;font-size:21px !important;}
+#menu #btnOnline{background:rgba(22,30,40,.85) !important;border:1px solid #4d6b82 !important;color:#eaf2fa !important;}
+
+/* grupos com título */
+#menu .mapCards,#menu .teamRow,#menu .diffRow{display:flex !important;gap:6px;margin:16px 0 0;position:relative;}
+#menu .charGrid{margin:16px 0 0;position:relative;}
+#menu .mapCards::before,#menu .teamRow::before,#menu .diffRow::before,#menu .charGrid::before{
+  position:absolute;left:1px;top:-15px;font:700 10px/1 Oswald,sans-serif;letter-spacing:.3em;color:#9f9178;}
+#menu .mapCards::before{content:"MAPA";}
+#menu .teamRow::before{content:"TIME";}
+#menu .charGrid::before{content:"PERSONAGEM";}
+#menu .diffRow::before{content:"DIFICULDADE";}
+
+/* seletores: um único estilo */
+#menu .mapCards>*,#menu .teamRow>*,#menu .diffRow>*{flex:1 1 0 !important;min-width:0 !important;width:auto !important;margin:0 !important;}
+#menu .mapCard,#menu .teamBtn,#menu .diffBtn{height:36px !important;min-height:0 !important;padding:0 4px !important;display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(255,255,255,.14) !important;border-radius:8px !important;background:rgba(20,22,26,.82) !important;color:#d9d0bd !important;
+  transform:none !important;clip-path:none !important;box-shadow:none !important;text-shadow:none !important;cursor:pointer;}
+#menu .mapCard *,#menu .teamBtn *,#menu .diffBtn *{transform:none !important;color:inherit !important;text-shadow:none !important;}
+#menu .mapCard .mcBody{padding:0;}
+#menu .mapCard .mcName,#menu .teamBtn .tName,#menu .diffBtn{font:700 12.5px/1 Oswald,sans-serif !important;letter-spacing:.08em;}
+#menu .mapCard::before,#menu .mapCard::after,#menu .teamBtn::before,#menu .teamBtn::after,#menu .diffBtn::before,#menu .diffBtn::after{display:none !important;}
+#menu .mapCard.sel,#menu .teamBtn.sel,#menu .diffBtn.sel{background:linear-gradient(180deg,#ecc57c,#b4833a) !important;border-color:#f6dca2 !important;color:#17120a !important;}
+
+/* personagens */
+#menu .charLineup{display:block;}
+#menu .charRow{display:grid !important;grid-template-columns:repeat(3,1fr) !important;gap:7px;}
+#menu .charPickCard{position:relative;padding:0 !important;margin:0 !important;width:auto !important;min-width:0 !important;min-height:0 !important;height:auto !important;
+  aspect-ratio:1/1;overflow:hidden;border:2px solid rgba(255,255,255,.12) !important;border-radius:10px !important;cursor:pointer;transform:none !important;clip-path:none !important;
+  background:radial-gradient(90% 80% at 50% 25%,#3b352b,#14161a 80%) !important;}
+#menu .charPickCard .fig{position:absolute;inset:0;width:100%;height:100% !important;margin:0 !important;}
+#menu .charPickCard .fig img{width:100% !important;height:100% !important;object-fit:cover;object-position:50% 12%;display:block;}
+#menu .charPickCard .cName{position:absolute;left:0;right:0;bottom:0;margin:0;padding:10px 2px 4px !important;text-align:center;
+  font:700 11px/1.1 Oswald,sans-serif !important;letter-spacing:.08em !important;color:#f2ead8 !important;background:linear-gradient(transparent,rgba(5,6,8,.92) 55%);}
+#menu .charPickCard:hover{border-color:rgba(240,208,142,.55) !important;}
+#menu .charPickCard.sel{border-color:#f0d08e !important;box-shadow:0 0 0 2px rgba(240,208,142,.35) !important;}
+#menu .charPickCard.sel .cName{color:#17120a !important;background:#e2b76a;padding:4px 2px !important;}
+
+#menu .playRow{margin:0;justify-content:center;}
+#menu #btnMusic{all:unset;cursor:pointer;display:block;margin:2px auto 0;font:600 11px/1 Oswald,sans-serif;letter-spacing:.16em;color:#9f9178;padding:6px 10px;}
+#compass{display:none !important;}
+
+/* sala online */
+#onlineUI .oCharGrid{grid-template-columns:repeat(3,1fr) !important;gap:7px;}
+#onlineUI .oCharCard{position:relative;aspect-ratio:4/3;padding:0 !important;overflow:hidden;border:2px solid rgba(255,255,255,.12);border-radius:10px;
+  background:radial-gradient(90% 80% at 50% 25%,#3b352b,#14161a 80%);}
+#onlineUI .oCharCard .fig{position:absolute;inset:0;height:100% !important;}
+#onlineUI .oCharCard .fig img{width:100%;height:100%;object-fit:cover;object-position:50% 14%;display:block;}
+#onlineUI .oCharCard .nm{position:absolute;left:0;right:0;bottom:0;padding:12px 2px 4px;font-size:12px;background:linear-gradient(transparent,rgba(5,6,8,.92) 55%);}
+#onlineUI .oCharCard.sel{border-color:#f0d08e;box-shadow:0 0 0 2px rgba(240,208,142,.35);}
+#onlineUI .oCharCard.sel .nm{color:#17120a;background:#e2b76a;padding:4px 2px;}
+@media (min-width:561px){#onlineUI .oCharGrid{grid-template-columns:repeat(6,1fr) !important;}#onlineUI .oCharCard{aspect-ratio:3/4;}}
+
+/* HUD no toque: painéis fora da área dos botões */
+body.touch #weaponSlots,body.touch #reloadHint{display:none !important;}
+body.touch #ammoWrap{width:auto;min-width:104px;max-width:132px;right:10px;padding:3px 9px 4px;border-radius:8px;}
+body.touch #ammoWrap .gun{font-size:9px;letter-spacing:.1em;overflow:hidden;text-overflow:ellipsis;}
+body.touch #ammoNum{font-size:24px;line-height:1.05;white-space:nowrap;}
+body.touch #ammoNum small{font-size:11px;letter-spacing:0;}
+body.touch #hpWrap{width:178px;padding:3px 9px 4px;border-radius:8px;}
+body.touch #hpNum{font-size:20px;}
+body.touch #moneyHud{font-size:13px;margin:0;}
+body.touch #armorRow{font-size:9px;margin-top:2px;}
+@media (orientation:landscape){
+  body.touch #ammoWrap{top:60px;}
+  body.touch #hpWrap{bottom:4px;}
 }
+@media (orientation:portrait) and (max-width:640px){
+  body.touch #ammoWrap{top:118px;}
+}
+
+/* telas baixas (celular deitado) */
+@media (max-height:620px){
+  #menu .panel{gap:5px;padding:6px 16px !important;justify-content:safe center;}
+  #menu .brandHero,#menu .playRow{display:none !important;}
+  #menu .modeRow{flex-direction:row;}
+  #menu .modeRow>*,#menu .modeRow .modeBtn{flex:1 1 0 !important;width:auto !important;min-width:0 !important;height:40px !important;font-size:14px !important;letter-spacing:.06em;}
+  #menu #btnPlay{font-size:16px !important;}
+  #menu .mapCard,#menu .teamBtn,#menu .diffBtn{height:30px !important;}
+  #menu .charRow{grid-template-columns:repeat(6,1fr) !important;gap:4px;}
+  #menu .charPickCard{aspect-ratio:3/4;}
+  #menu .charPickCard .cName{font-size:8px !important;letter-spacing:0 !important;}
+}
+@media (max-width:700px) and (orientation:portrait){
+  #menu{align-items:flex-end !important;background:linear-gradient(0deg,rgba(9,10,12,.96) 0,rgba(9,10,12,.86) 62%,rgba(9,10,12,0) 80%) !important;}
+  #menu .panel{width:100vw !important;max-height:68vh;margin-top:auto !important;justify-content:flex-start;padding:8px 18px 14px !important;}
+  #menu .brandHero{display:none !important;}
+  #menu .charPickCard{aspect-ratio:3/2;}
+}
+body.touch #fpsBadge{left:10px !important;right:auto !important;top:92px !important;font-size:9px !important;}
+@media (orientation:portrait){body.touch #fpsBadge{top:208px !important;}}
+/* loja em celular deitado: cabe inteira e o botão PRONTO fica sempre à vista */
+@media (orientation:landscape) and (max-height:540px){
+  #buyMenu{align-items:flex-start !important;overflow-y:auto;padding:4px 0 !important;}
+  #buyMenu .buyTitle{font-size:18px !important;}
+  #buyMenu .buyRound,#buyMenu .buyHint,#buyMenu #buyChar{display:none !important;}
+  #buyMenu .buyMoney{font-size:22px !important;}
+  #buyMenu .buyFoot{position:sticky;bottom:0;background:#111210;padding:5px 0 !important;margin-top:5px !important;}
+  #buyMenu .toolBtn{min-height:34px !important;padding:3px 8px !important;font-size:12px !important;}
+}
+
+/* ---- bomba no celular: aviso e botão sem cobrir placar nem controles ---- */
+body.touch #bombHud{font-size:12px !important;padding:4px 10px !important;letter-spacing:.06em !important;}
+body.touch #btnBomb{font-size:15px !important;padding:11px 16px !important;white-space:nowrap;}
+@media (orientation:landscape){
+  body.touch #bombHud{top:58px !important;max-width:250px !important;}
+  body.touch #hpWrap{left:170px !important;transform:none !important;}
+}
+@media (orientation:portrait){
+  body.touch #bombHud{top:236px !important;max-width:200px !important;}
+  body.touch #btnBomb{bottom:330px !important;}
+}
+body.touch #banner .big{font-size:clamp(22px,4.6vw,34px);letter-spacing:.07em;}
+body.touch #banner .sub{font-size:12px;letter-spacing:.12em;}
+@media (orientation:landscape){body.touch #banner{top:38%;width:60%;}}
+body.touch #onlineHud{top:auto !important;bottom:auto;font-size:10px !important;padding:2px 8px !important;}
+@media (orientation:landscape){body.touch #onlineHud{top:0 !important;left:96px !important;right:auto !important;transform:none !important;max-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}}
+@media (orientation:portrait){body.touch #onlineHud{top:14px !important;left:10px !important;right:auto !important;transform:none !important;max-width:60vw;}}

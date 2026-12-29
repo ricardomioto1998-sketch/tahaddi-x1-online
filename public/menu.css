@@ -131,3 +131,58 @@ body.touch #banner .sub{font-size:12px;letter-spacing:.12em;}
 body.touch #onlineHud{top:auto !important;bottom:auto;font-size:10px !important;padding:2px 8px !important;}
 @media (orientation:landscape){body.touch #onlineHud{top:0 !important;left:96px !important;right:auto !important;transform:none !important;max-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}}
 @media (orientation:portrait){body.touch #onlineHud{top:14px !important;left:10px !important;right:auto !important;transform:none !important;max-width:60vw;}}
+
+/* ===== tela inicial ===== */
+#menu #homeScreen{display:none;position:absolute;left:0;top:0;bottom:0;width:min(470px,100vw);flex-direction:column;justify-content:center;gap:22px;padding:18px 28px;overflow-y:auto;}
+#menu.home #homeScreen{display:flex;justify-content:safe center;}
+#menu.home .panel{display:none !important;}
+#homeScreen img{width:min(280px,80%);max-height:34vh;object-fit:contain;align-self:flex-start;filter:drop-shadow(0 8px 20px rgba(0,0,0,.6));}
+#homeScreen nav{display:flex;flex-direction:column;gap:6px;}
+#homeScreen nav button{display:flex;align-items:baseline;gap:12px;text-align:left;padding:11px 18px;border:0;border-left:3px solid transparent;background:linear-gradient(90deg,rgba(20,24,30,.82),rgba(20,24,30,0));color:#f4ead2;font-family:Oswald,sans-serif;cursor:pointer;transition:transform .12s,border-color .12s;}
+#homeScreen nav button b{font-size:clamp(18px,3.4vh,26px);letter-spacing:.14em;font-weight:600;}
+#homeScreen nav button small{font-size:12px;letter-spacing:.1em;color:#9fb0c0;}
+#homeScreen nav button:hover,#homeScreen nav button:focus-visible{border-left-color:#f0cd8a;transform:translateX(6px);background:linear-gradient(90deg,rgba(201,154,80,.42),rgba(20,24,30,0));outline:0;}
+#menu .setupTop{display:flex;justify-content:space-between;gap:8px;}
+.setupTop button,.buySkins{padding:7px 14px;border:1px solid rgba(240,205,138,.6);border-radius:8px;background:rgba(16,17,19,.85);color:#f4ead2;font:600 13px Oswald,sans-serif;letter-spacing:.1em;cursor:pointer;}
+#byeScreen{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:#08090b;color:#f4ead2;font-family:Oswald,sans-serif;text-align:center;}
+#byeScreen b{font-size:34px;letter-spacing:.2em;}
+#byeScreen button{margin-top:14px;padding:10px 22px;border:1px solid #f0cd8a;border-radius:8px;background:none;color:#f4ead2;font:600 15px Oswald,sans-serif;cursor:pointer;}
+
+/* ===== Arsenal 3D ===== */
+#arsenalUI{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;gap:8px;padding:12px;background:radial-gradient(circle at 55% 40%,#2a3443,#0a0c10 75%);color:#f4ead2;font-family:Oswald,sans-serif;}
+#arsenalUI.hidden{display:none;}
+.arHead{display:flex;align-items:center;gap:14px;}
+.arHead b{font-size:24px;letter-spacing:.18em;}
+.arHead small{display:block;font-size:11px;color:#9fb0c0;letter-spacing:.06em;}
+#arCredits{margin-left:auto;font-size:19px;color:#f0cd8a;white-space:nowrap;}
+#arsenalUI button{font-family:Oswald,sans-serif;cursor:pointer;color:#f4ead2;background:rgba(16,18,24,.8);border:1px solid rgba(240,205,138,.3);border-radius:8px;}
+#arClose{padding:7px 14px;white-space:nowrap;}
+.arBody{flex:1;display:flex;gap:10px;min-height:0;}
+#arGuns{display:flex;flex-direction:column;gap:4px;overflow-y:auto;width:104px;flex:none;}
+#arsenalUI .arGun{padding:7px 6px;font-size:13px;letter-spacing:.06em;}
+#arsenalUI .arGun.sel,#arsenalUI .arSkin.sel{border-color:#f0cd8a;background:rgba(201,154,80,.32);}
+.arView{flex:1;position:relative;min-width:0;}
+#arCanvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab;}
+#arName{position:absolute;left:8px;top:4px;font-size:18px;letter-spacing:.12em;}
+.arHint{position:absolute;right:8px;bottom:4px;font-size:11px;color:#7f8d9c;}
+#arSkins{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;flex:none;}
+#arsenalUI .arSkin{flex:0 0 116px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px;}
+.arSkin i{width:100%;height:34px;border-radius:5px;background:linear-gradient(135deg,#4a4f55,#1d1f22);background-size:cover;}
+.arSkin span{font-size:11px;line-height:1.15;min-height:26px;}
+.arSkin em{font-style:normal;font-size:12px;color:#f0cd8a;}
+#arsenalUI #arBuy{flex:none;padding:11px;font-size:17px;letter-spacing:.12em;background:linear-gradient(180deg,#ecc57c,#b4833a);color:#17120a;}
+#arsenalUI #arBuy:disabled{opacity:.55;cursor:default;}
+@media (max-height:520px){#arsenalUI{gap:4px;padding:6px;}.arSkin i{height:18px;}.arSkin span{min-height:0;}.arHead small{display:none;}#arsenalUI #arBuy{padding:6px;font-size:14px;}}
+.buyItem img{width:100%;height:54px;object-fit:contain;display:block;}
+
+/* ===== HUD limpo ===== */
+body:not(.touch) #hpWrap,body:not(.touch) #ammoWrap{background:none !important;border:0 !important;box-shadow:none !important;backdrop-filter:none !important;padding:0 !important;}
+body:not(.touch) #hpWrap{width:230px;}
+body:not(.touch) #hpNum{font-size:34px;}
+body:not(.touch) #moneyHud{font-size:18px;}
+body:not(.touch) #ammoNum{font-size:40px;}
+body:not(.touch) #weaponSlots{flex-direction:column;align-items:flex-end;gap:3px;margin-bottom:8px;}
+body:not(.touch) #weaponSlots button{min-width:0;min-height:0;padding:2px 8px;font-size:11px;opacity:.8;}
+body:not(.touch) #weaponSlots button.sel{opacity:1;}
+body:not(.touch) #weaponSlots button.emptySlot{display:none;}
+#btnQuad{bottom:128px !important;}

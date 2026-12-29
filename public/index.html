@@ -870,6 +870,7 @@
 <script src="world.js?v=2"></script>
 <script src="airdrop.js?v=3"></script>
 <script src="arsenal.js?v=1"></script>
+<script src="quad.js?v=1"></script>
 <script>
 (function(){
 "use strict";
@@ -3430,6 +3431,7 @@ function knifeAttack(){
   updateHUD();
 }
 function playerShoot(){if(window.__OH&&window.__OH.playerShoot)window.__OH.playerShoot();
+  if(window.TahaddiQuad&&TahaddiQuad.mounted())return;
   var w=curWeapon();
   if(w.melee){knifeAttack();return;}
   if(curAmmo()<=0){SFX.dryFire();player.fireCd=0.28;startReload();return;}
@@ -4930,6 +4932,12 @@ function updateBot(f,dt){if(!f.active)return;if(window.__OH&&window.__OH.updateB
 /* ================= Atualização do jogador ================= */
 function updatePlayer(dt){
   player.fireCd-=dt;player.slideCd-=dt;
+  if(window.TahaddiQuad&&TahaddiQuad.mounted()){
+    player.spawnProtect=Math.max(0,player.spawnProtect-dt);
+    player.blindT=Math.max(0,player.blindT-dt);
+    $('flashWhite').style.opacity=clamp(player.blindT/1.5,0,1);
+    if(TahaddiQuad.drive(dt)){gun.visible=false;$('crosshair').style.opacity=0;$('scope').style.opacity=0;return;}
+  }
   player.coyoteT=player.grounded?0.12:Math.max(0,player.coyoteT-dt);
   player.jumpBufferT=Math.max(0,player.jumpBufferT-dt);
   if(player.jumpBufferT>0&&player.grounded&&player.alive&&phase==='live')tryJump();
@@ -6433,6 +6441,7 @@ function stepGame(dt){
   }
   updatePlayer(dt);
   if(window.TahaddiAirdrop)window.TahaddiAirdrop.update(dt);
+  if(window.TahaddiQuad)window.TahaddiQuad.update(dt);
   fighters.forEach(function(f){if(f.active&&!f.isPlayer)updateBot(f,dt);});
   updateGrenades(dt);
 }
@@ -6601,7 +6610,11 @@ window.__tahaddiBridge={
     SFX.land();updateHUD();
   },
   get crosshair(){return{shape:crosshairShape,color:crosshairColor};},
-  gun:gun,weaponGroups:weaponGroups,THREE:THREE
+  gun:gun,weaponGroups:weaponGroups,THREE:THREE,
+  moveWithCollision:moveWithCollision,keys:keys,touchMove:touchMove,
+  get AC(){return AC;},get master(){return masterGain;},
+  showWeapon:function(){showWeaponById(player.current);},
+  shake:function(k){player.pitch+=rand(-k,k);player.yaw+=rand(-k,k);}
 };
 window.__tahaddi={
 

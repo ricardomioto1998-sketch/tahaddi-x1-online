@@ -703,6 +703,7 @@
       if (!st.alive) { f.deadT = 0; f.tag.sprite.visible = false; }
     }
     if (typeof st.armor === 'number') f.armor = st.armor;
+    f.quad = typeof st.quad === 'number' ? st.quad : -1;
     if (typeof st.helmet === 'boolean') f.helmet = st.helmet;
     var tagHp = Math.round(Math.max(0, f.hp));
     if (f._tagHp !== tagHp || f._tagAlly !== (f.team === B.selTeam)) {
@@ -1175,6 +1176,7 @@
       lastStateSent = now;
       send({
         type: 'state',
+        quad: window.TahaddiQuad ? window.TahaddiQuad.index() : -1,
         pos: { x: B.player.pos.x, y: B.player.pos.y, z: B.player.pos.z },
         yaw: B.player.yaw, pitch: B.player.pitch,
         hp: B.player.hp, alive: B.player.alive,

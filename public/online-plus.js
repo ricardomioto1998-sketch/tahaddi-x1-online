@@ -260,6 +260,7 @@
         Math.hypot(B.player.pos.x - bomb.x, B.player.pos.z - bomb.z) <= 3.5) return 'defuse';
     return null;
   }
+  window.__bombAction = myBombAction;
   var holding = null; // 'plant' | 'defuse' enquanto segura
   var holdFrom = null, fDown = false;
   function startHold() {

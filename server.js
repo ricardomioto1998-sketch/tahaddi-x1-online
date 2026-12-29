@@ -715,6 +715,7 @@ wss.on('connection', (ws) => {
           hp: player.hp, alive: player.alive,
           armor: finiteNum(msg.armor, 0, 100, 0),
           helmet: !!msg.helmet,
+          quad: Number.isInteger(msg.quad) && msg.quad >= 0 && msg.quad < 8 ? msg.quad : -1,
           weapon: String(msg.weapon || '').slice(0, 16),
           crouch: !!msg.crouch,
           speed: finiteNum(msg.speed, 0, 30, 0)

@@ -5,9 +5,9 @@
   var T = window.THREE, ctx = null;
   var TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
   var LEVELS = {
-    low:    { ratio: 1.0,  shadow: 0,    radius: 0,  lights: 0, env: false, relief: false, label: 'BAIXO' },
-    medium: { ratio: 1.5,  shadow: 1024, radius: 34, lights: 2, env: true,  relief: true,  label: 'MÉDIO' },
-    high:   { ratio: 2.0,  shadow: 2048, radius: 42, lights: 4, env: true,  relief: true,  label: 'ALTO' }
+    low:    { ratio: 0.9,  shadow: 0,    radius: 0,  lights: 0, env: false, relief: false, label: 'BAIXO' },
+    medium: { ratio: 1.25,  shadow: 1024, radius: 34, lights: 2, env: true,  relief: false, label: 'MÉDIO' },
+    high:   { ratio: 1.75,  shadow: 2048, radius: 42, lights: 4, env: true,  relief: true,  label: 'ALTO' }
   };
   function load(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -19,6 +19,13 @@
   var lampSpots = [], pool = [], flashLight = null, flashTimer = 0, envTex = null;
   var sunDir = new T.Vector3(), sunSet = new T.Vector3();
   var normalCache = new Map(), matCache = new Map(), bumpOf = new WeakMap();
+  var lambertCache = new Map(), worldMeshes = [], scale = 1;
+
+  function setResolution() {
+    var q = LEVELS[level], dpr = window.devicePixelRatio || 1;
+    ctx.renderer.setPixelRatio(Math.max(0.6, Math.min(dpr, q.ratio) * scale));
+    ctx.renderer.setSize(window.innerWidth, window.innerHeight);
+  }
 
   /* ---------- união de malhas ---------- */
   var MASONRY = ['lime', 'limeWarm', 'limePale', 'whiteStone', 'whiteWarm', 'stucco', 'stuccoWarm', 'concrete', 'darkConcrete'];
@@ -57,6 +64,9 @@
     var buckets = new Map(), originals = [];
     matCache.forEach(function (m) { m.dispose(); });
     matCache.clear();
+    lambertCache.forEach(function (m) { m.dispose(); });
+    lambertCache.clear();
+    worldMeshes = [];
     world.updateMatrixWorld(true);
     var tmp = new T.Vector3();
     world.traverse(function (o) {
@@ -91,6 +101,17 @@
         matCache.set(b.sig, mat);
       }
       var mesh = new T.Mesh(geo, mat);
+      /* versão leve do material (muito mais barata por pixel) para Baixo/Médio */
+      if (b.lit) {
+        var lam = lambertCache.get(mat);
+        if (!lam) {
+          lam = new T.MeshLambertMaterial({ map: mat.map, color: mat.color, side: mat.side, alphaTest: mat.alphaTest,
+            vertexColors: true, emissive: mat.emissive, emissiveMap: mat.emissiveMap, emissiveIntensity: mat.emissiveIntensity });
+          lambertCache.set(mat, lam);
+        }
+        mesh.userData.std = mat; mesh.userData.lam = lam;
+        worldMeshes.push(mesh);
+      }
       mesh.castShadow = b.cast; mesh.receiveShadow = b.recv;
       mesh.matrixAutoUpdate = false;
       world.add(mesh);
@@ -240,8 +261,8 @@
   /* ---------- qualidade ---------- */
   function apply() {
     var q = LEVELS[level], R = ctx.renderer;
-    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? Math.min(q.ratio, 1.75) : q.ratio));
-    R.setSize(window.innerWidth, window.innerHeight);
+    setResolution();
+    worldMeshes.forEach(function (m) { m.material = level === 'high' ? m.userData.std : m.userData.lam; });
     R.shadowMap.enabled = q.shadow > 0;
     var sun = ctx.sun, sh = sun.shadow;
     if (q.shadow) {
@@ -254,11 +275,13 @@
     }
     ctx.scene.environment = q.env ? envTex : null;
     ctx.scene.environmentIntensity = 0.38;
-    ctx.hemi.intensity = q.env ? baseHemi * 0.72 : baseHemi;
+    ctx.hemi.intensity = level === 'high' ? baseHemi * 0.72 : baseHemi * 0.95;
     setPool(q.lights); placeLamps();
     applyRelief(q.relief);
     ctx.scene.traverse(function (o) { if (o.material && !Array.isArray(o.material)) o.material.needsUpdate = true; });
     R.shadowMap.needsUpdate = true;
+    /* compila os shaders já, para não engasgar no meio da partida */
+    try { R.compile(ctx.scene, ctx.camera); } catch (e) {}
   }
   var baseHemi = 0.85;
 
@@ -279,7 +302,7 @@
   }
 
   /* ---------- por quadro: sombra acompanha o jogador, FPS e ajuste automático ---------- */
-  var frames = 0, acc = 0, last = 0, slow = 0, fast = 0, wentDown = false, fpsEl = null, tick = 0;
+  var frames = 0, acc = 0, last = 0, slow = 0, fast = 0, fpsEl = null, tick = 0;
   function frame(playing) {
     var now = performance.now();
     if (last) { var d = now - last; if (d < 1000) { acc += d; frames++; } }
@@ -302,10 +325,12 @@
       fpsEl.style.display = showFps && playing ? 'block' : 'none';
       fpsEl.textContent = fps + ' FPS · ' + q.label + (choice === 'auto' ? ' (AUTO)' : '');
       if (choice === 'auto' && playing && !document.hidden) {
-        slow = fps < 45 ? slow + 1 : 0;
+        /* primeiro mexe só na resolução (não engasga); troca de nível é o último recurso */
+        slow = fps < 48 ? slow + 1 : 0;
         fast = fps > 57 ? fast + 1 : 0;
-        if (slow >= 4 && level !== 'low') { level = level === 'high' ? 'medium' : 'low'; wentDown = true; slow = 0; apply(); }
-        else if (fast >= 12 && !wentDown && level !== 'high') { level = level === 'low' ? 'medium' : 'high'; fast = 0; apply(); }
+        if (slow >= 2 && scale > 0.66) { scale = Math.max(0.65, scale - (fps < 30 ? 0.2 : 0.1)); slow = 0; setResolution(); }
+        else if (slow >= 8 && level !== 'low') { level = level === 'high' ? 'medium' : 'low'; slow = 0; apply(); }
+        else if (fast >= 6 && scale < 0.99) { scale = Math.min(1, scale + 0.1); fast = 0; setResolution(); }
       }
     }
   }
@@ -328,7 +353,7 @@
     sel.value = choice; cb.checked = showFps;
     sel.addEventListener('change', function () {
       choice = sel.value; save('tahaddi_gfx', choice);
-      level = choice === 'auto' ? 'medium' : choice; wentDown = false; slow = fast = 0;
+      level = choice === 'auto' ? 'medium' : choice; scale = 1; slow = fast = 0;
       apply();
     });
     cb.addEventListener('change', function () { showFps = cb.checked; save('tahaddi_fps', showFps ? '1' : '0'); });
@@ -336,6 +361,8 @@
 
   /* texturas chegaram depois do mapa montado: refaz o relevo */
   function refresh() { if (ctx) apply(); }
+
+  window.addEventListener('resize', function () { if (ctx) setTimeout(setResolution, 60); });
 
   window.TahaddiGfx = { refresh: refresh, init: init, afterBuild: afterBuild, mergeFighter: mergeFighter, frame: frame, flash: flash };
 })();

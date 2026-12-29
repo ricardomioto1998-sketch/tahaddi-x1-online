@@ -5249,9 +5249,12 @@ function updateHUD(){
   var wpn=curWeapon();
   $('gunName').textContent=wpn.name+(wpn.scopeFov?' · LUNETA':'');
   $('swapLabel').textContent=wpn.short;
-  var slots=$('weaponSlots');
-  slots.innerHTML='';
   ensureSlots();
+  var slots=$('weaponSlots');
+  var sig=player.current+'|'+[1,2,3,4,5].map(function(n){return player.slots[n]||'';}).join(',');
+  if(domCache.slots!==sig){ /* recria os botões só quando o inventário muda (não a cada tiro) */
+  domCache.slots=sig;
+  slots.innerHTML='';
   [1,2,3,4,5].forEach(function(n){
     var id=player.slots[n];
     var b=document.createElement('button');
@@ -5267,6 +5270,7 @@ function updateHUD(){
     });
     slots.appendChild(b);
   });
+  }
   var ammoEl=$('ammoNum');
   if(wpn.melee){
     ammoEl.innerHTML='—<small> CORPO A CORPO</small>';
@@ -5330,12 +5334,14 @@ function showDmgPop(dmg,zone){
   }
   $('compassStrip').innerHTML=parts.join('');
 })();
+/* só toca no DOM quando o valor muda: escrever todo quadro causa engasgos */
+var domCache={};
+function setCss(id,prop,val){var k=id+prop;if(domCache[k]!==val){domCache[k]=val;$(id).style[prop]=val;}}
+var compassUnit=0,compassAge=0;
 function updateCompass(){
   var deg=((-player.yaw*180/Math.PI)%360+360)%360;
-  var strip=$('compassStrip');
-  var unit=strip.scrollWidth/3;
-  var px=-(deg/360)*unit-unit;
-  strip.style.transform='translateX('+px+'px)';
+  if(!compassUnit||++compassAge>240){compassUnit=$('compassStrip').scrollWidth/3;compassAge=0;}
+  setCss('compassStrip','transform','translateX('+Math.round(-(deg/360)*compassUnit-compassUnit)+'px)');
 }
 var radarCtx=$('radar').getContext('2d'),radarTimer=0;
 function drawRadar(){
@@ -5374,22 +5380,24 @@ function drawRadar(){
   g.fillStyle='rgba(240,205,138,.95)';g.font='700 17px Oswald, sans-serif';
   g.fillText('N',S/2-6,20);
 }
+var vinDmg=0,vinDir=0;
 function updateFrameHUD(dt){
   var speed=player.speedNow||0;
   var spreadPx=7+player.bloom*17+(player.ads>0.5?-4.5:0)+(speed>6?5:0)+(!player.grounded?7:0);
-  spreadPx=Math.max(2.5,spreadPx);
-  $('chT').style.top=(-spreadPx-9)+'px';$('chB').style.top=spreadPx+'px';
-  $('chL').style.left=(-spreadPx-9)+'px';$('chR').style.left=spreadPx+'px';
-  var dv=$('dmgVin');
-  dv.style.opacity=Math.max(0,parseFloat(dv.style.opacity||0)-dt*1.5);
-  var ddEl=$('dmgDir');
-  ddEl.style.opacity=Math.max(0,parseFloat(ddEl.style.opacity||0)-dt*1.1);
-  $('lowVin').style.opacity=player.alive&&player.hp<32
-    ?(0.4+Math.sin(matchTime*5.2)*0.22)*(1-player.hp/32):0;
-  $('matchTimer').textContent=phase==='buy'?fmtTime(buyTimer):fmtTime(roundTimer);
-  $('matchTimer').style.color=phase==='live'&&roundTimer<15?'#e5484d':'#fff';
-  $('matchClock').style.display='none'; /* o relógio da rodada acima já vale */
-  $('staminaBar').style.width=(player.stamina*100)+'%';
+  spreadPx=Math.round(Math.max(2.5,spreadPx));
+  setCss('chT','top',(-spreadPx-9)+'px');setCss('chB','top',spreadPx+'px');
+  setCss('chL','left',(-spreadPx-9)+'px');setCss('chR','left',spreadPx+'px');
+  var dv=$('dmgVin'),ddEl=$('dmgDir');
+  /* o dano escreve a opacidade direto; aqui ela só vai apagando */
+  if(dv.style.opacity>0)dv.style.opacity=Math.max(0,dv.style.opacity-dt*1.5);
+  if(ddEl.style.opacity>0)ddEl.style.opacity=Math.max(0,ddEl.style.opacity-dt*1.1);
+  setCss('lowVin','opacity',player.alive&&player.hp<32
+    ?((0.4+Math.sin(matchTime*5.2)*0.22)*(1-player.hp/32)).toFixed(2):'0');
+  var clock=phase==='buy'?fmtTime(buyTimer):fmtTime(roundTimer);
+  if(domCache.clock!==clock){domCache.clock=clock;$('matchTimer').textContent=clock;}
+  setCss('matchTimer','color',phase==='live'&&roundTimer<15?'#e5484d':'#fff');
+  setCss('matchClock','display','none'); /* o relógio da rodada acima já vale */
+  setCss('staminaBar','width',Math.round(player.stamina*100)+'%');
   $('btnSprint').classList.toggle('sprinting-now',player.sprinting&&speed>5.5);
   if(player.reloading>0)$('reloadBar').style.width=((1-player.reloading/player.reloadTotal)*100)+'%';
   updateCompass();
@@ -6588,7 +6596,7 @@ function frame(now){
     dustGeo.attributes.position.needsUpdate=true;
     updateParticles(dt);updateTracers(dt);updateCasings(dt);
     frameCount++;
-    if(frameCount%2===0)renderer.shadowMap.needsUpdate=true;
+    if(frameCount%3===0)renderer.shadowMap.needsUpdate=true;
     TahaddiGfx.frame(state==='playing');
     renderer.render(scene,camera);
   }catch(err){

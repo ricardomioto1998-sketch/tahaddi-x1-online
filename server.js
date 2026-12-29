@@ -23,7 +23,7 @@ const OVER_SECONDS = 4;
 const WIN_ROUNDS = 6;
 const EXPLODE_SECONDS = Math.max(1, parseInt(process.env.TAHADDI_EXPLODE_SECONDS, 10) || 4);
 /* Modo bomba (online): Terroristas plantam em A ou B, Militares defusam. */
-const BOMB_SITES = { A: { x: -42, z: 0 }, B: { x: 42, z: 0 } };
+const BOMB_SITES = { A: { x: -62, z: 0 }, B: { x: 62, z: 0 } };
 const BOMB_SITE_RADIUS = 11;
 const BOMB_SECONDS = Math.max(3, parseInt(process.env.TAHADDI_BOMB_SECONDS, 10) || 60);
 const PLANT_SECONDS = Math.max(0.2, parseFloat(process.env.TAHADDI_PLANT_SECONDS) || 3.2);
@@ -35,7 +35,31 @@ const CHARACTERS = {
   falcon: 'militares', valkyrie: 'militares', ghost: 'militares',
   rhino: 'militares', sniper: 'militares', atlas: 'militares'
 };
-const MAPS = ['alhajar', 'dubai', 'qatar'];
+const MAPS = ['alhajar', 'dubai', 'qatar', 'floresta'];
+/* Drop aéreo: pontos livres em todos os mapas, 2 por rodada. */
+const AIRDROP_SPOTS = [[0, 22], [0, -22], [0, 46], [0, -46], [0, 72], [0, -72], [36, 0], [-36, 0]];
+const AIRDROP_WEAPONS = ['awp', 'm4', 'ak', 'p90', 'xm', 'scout'];
+const AIRDROP_TIMES = [30, 95];
+const AIRDROP_FALL_MS = 9000;
+function clearAirdrops(room) {
+  (room.airdropTimers || []).forEach(clearTimeout);
+  room.airdropTimers = [];
+  room.airdrops = new Map();
+}
+function scheduleAirdrops(room) {
+  clearAirdrops(room);
+  room.airdropTimers = AIRDROP_TIMES.map((sec, i) => setTimeout(() => {
+    if (room.phase !== 'live') return;
+    const s = AIRDROP_SPOTS[Math.floor(Math.random() * AIRDROP_SPOTS.length)];
+    const drop = {
+      id: 'air' + room.round + '-' + i, x: s[0], z: s[1],
+      weapon: AIRDROP_WEAPONS[Math.floor(Math.random() * AIRDROP_WEAPONS.length)],
+      landsAt: Date.now() + AIRDROP_FALL_MS
+    };
+    room.airdrops.set(drop.id, drop);
+    broadcast(room, { type: 'airdrop', id: drop.id, x: drop.x, z: drop.z, weapon: drop.weapon });
+  }, sec * 1000));
+}
 const MODES = ['amigos', 'bots'];
 const DIFFS = ['facil', 'normal', 'dificil', 'insano'];
 function cleanDiff(d) { return d === 'lenda' ? 'insano' : (DIFFS.includes(d) ? d : 'normal'); }
@@ -58,7 +82,7 @@ function cleanDrop(desc) {
   if (!(weaponId in DROP_WEAPONS)) return null;
   const x = Number(desc.x), y = Number(desc.y), z = Number(desc.z);
   if (![x, z].every(Number.isFinite)) return null;
-  if (Math.abs(x) > 64 || Math.abs(z) > 64) return null;
+  if (Math.abs(x) > 104 || Math.abs(z) > 104) return null;
   const ammoN = Math.round(Number(desc.ammo));
   return {
     weaponId,
@@ -453,6 +477,7 @@ function startLive(room) {
   if (!room.bomb || room.bomb.state !== 'carried') resetBomb(room);
   else assignBombCarrier(room);
   setPhase(room, 'live', ROUND_SECONDS);
+  scheduleAirdrops(room);
   broadcastBomb(room);
 }
 function endRound(room, winnerTeam, reason) {
@@ -680,7 +705,7 @@ wss.on('connection', (ws) => {
           player.hp = Math.max(0, Math.min(100, msg.hp));
         }
         if (typeof msg.alive === 'boolean') player.alive = msg.alive;
-        const pos = cleanVec(msg.pos, 70);
+        const pos = cleanVec(msg.pos, 110);
         if (pos) { pos.y = Math.max(0, Math.min(30, pos.y)); player.pos = pos; }
         broadcast(room, {
           type: 'state', id: player.id, char: player.char, team: player.team,
@@ -702,7 +727,7 @@ wss.on('connection', (ws) => {
         const cleanBots = [];
         for (const b of msg.bots.slice(0, 11)) {
           if (!b || !CHARACTERS[b.char]) continue;
-          const bpos = cleanVec(b.pos, 70);
+          const bpos = cleanVec(b.pos, 110);
           if (!bpos) continue;
           bpos.y = Math.max(0, Math.min(30, bpos.y));
           if (typeof b.alive === 'boolean') room.botAlive[b.char] = b.alive;
@@ -750,7 +775,7 @@ wss.on('connection', (ws) => {
       }
       case 'shot': {
         if (!room || room.phase !== 'live') return;
-        const origin = cleanVec(msg.origin, 70);
+        const origin = cleanVec(msg.origin, 110);
         const dir = cleanVec(msg.dir, 2);
         if (!origin || !dir) return;
         broadcast(room, {
@@ -763,7 +788,7 @@ wss.on('connection', (ws) => {
       case 'grenade': {
         if (!room || room.phase !== 'live') return;
         if (!['he', 'flash', 'smoke'].includes(msg.grenadeType)) return;
-        const gOrigin = cleanVec(msg.origin, 70);
+        const gOrigin = cleanVec(msg.origin, 110);
         const gVel = cleanVec(msg.vel, 40);
         if (!gOrigin || !gVel) return;
         const ownerChar = CHARACTERS[msg.ownerChar] ? msg.ownerChar : player.char;
@@ -814,6 +839,15 @@ wss.on('connection', (ws) => {
           weaponName: String(msg.weaponName || '').slice(0, 24)
         });
         checkRoundEnd(room);
+        break;
+      }
+      case 'airdropClaim': {
+        if (!room || room.phase !== 'live' || !player.alive || !room.airdrops) return;
+        const drop = room.airdrops.get(String(msg.id || ''));
+        if (!drop || Date.now() < drop.landsAt - 600) return;
+        if (!player.pos || Math.hypot(player.pos.x - drop.x, player.pos.z - drop.z) > 5) return;
+        room.airdrops.delete(drop.id);
+        broadcast(room, { type: 'airdropTaken', id: drop.id, byChar: player.char });
         break;
       }
       case 'dropRequest': {

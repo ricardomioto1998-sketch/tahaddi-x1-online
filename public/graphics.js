@@ -18,7 +18,7 @@
 
   var lampSpots = [], pool = [], flashLight = null, flashTimer = 0, envTex = null;
   var sunDir = new T.Vector3(), sunSet = new T.Vector3();
-  var normalCache = new Map(), matCache = new Map();
+  var normalCache = new Map(), matCache = new Map(), bumpOf = new WeakMap();
 
   /* ---------- união de malhas ---------- */
   var MASONRY = ['lime', 'limeWarm', 'limePale', 'whiteStone', 'whiteWarm', 'stucco', 'stuccoWarm', 'concrete', 'darkConcrete'];
@@ -37,9 +37,10 @@
         var x = p.getX(i), y = p.getY(i), z = p.getZ(i);
         var ax = Math.abs(nr.getX(i)), ay = Math.abs(nr.getY(i)), az = Math.abs(nr.getZ(i));
         if (opts.worldUV && uv) {
-          if (ay > ax && ay > az) uv.setXY(i, x / 3.6, z / 3.6);
-          else if (ax > az) uv.setXY(i, z / 3.6, y / 3.6);
-          else uv.setXY(i, x / 3.6, y / 3.6);
+          var sc = opts.worldUV;
+          if (ay > ax && ay > az) uv.setXY(i, x / sc, z / sc);
+          else if (ax > az) uv.setXY(i, z / sc, y / sc);
+          else uv.setXY(i, x / sc, y / sc);
         }
         /* sombra de contato: base das paredes e objetos um pouco mais escura */
         var k = ay > 0.7 ? 1 : 0.66 + 0.34 * Math.min(1, Math.max(0, y / 2.2));
@@ -64,12 +65,13 @@
       if (!m.isMeshStandardMaterial && !m.isMeshBasicMaterial) return;
       if (m.transparent && !m.alphaTest) return;
       tmp.setFromMatrixPosition(o.matrixWorld);
-      var cell = Math.floor(tmp.x / 40) + ',' + Math.floor(tmp.z / 40);
+      var cell = Math.floor(tmp.x / 56) + ',' + Math.floor(tmp.z / 56);
       /* materiais iguais (mesma textura e cor) contam como um só */
       var sig = [m.type, m.map ? (m.map.uuid) : 0,
         m.color.getHex(), m.roughness, m.metalness, m.side, m.alphaTest].join('|');
       var lit = m.isMeshStandardMaterial;
-      var worldUV = masonry.has(m) && o.geometry.type === 'BoxGeometry';
+      var worldUV = m.userData.uvScale && !m.alphaTest ? m.userData.uvScale
+        : (masonry.has(m) && o.geometry.type === 'BoxGeometry' ? 3.6 : 0);
       var key = sig + '#' + cell + '#' + o.castShadow + o.receiveShadow + worldUV;
       var b = buckets.get(key);
       if (!b) buckets.set(key, b = { src: m, sig: sig, lit: lit, cast: o.castShadow, recv: o.receiveShadow, geos: [] });
@@ -152,9 +154,9 @@
       var m = o.isMesh && o.material;
       if (!m || !m.isMeshStandardMaterial || !m.map || m.alphaTest || m.transparent) return;
       if (m.userData.noRelief || !m.map.image || m.map.image.width < 128) return;
-      if (m.userData.bump === undefined) m.userData.bump = m.bumpMap;
+      if (!bumpOf.has(m)) bumpOf.set(m, m.bumpMap);
       m.bumpMap = null;
-      if (on && m.userData.bump) {
+      if (on && bumpOf.get(m)) {
         var n = normalFrom(m.map);
         n.repeat.copy(m.map.repeat);
         m.normalMap = n; m.normalScale.set(0.9, 0.9);
@@ -168,7 +170,7 @@
   function makeSky(meta, mapId) {
     var c = document.createElement('canvas'); c.width = 2048; c.height = 1024;
     var g = c.getContext('2d');
-    var zen = { alhajar: '#2c66ab', dubai: '#1f5fb8', qatar: '#2676b4' }[mapId] || '#2c66ab';
+    var zen = { alhajar: '#2c66ab', dubai: '#1f5fb8', qatar: '#2676b4', floresta: '#3f7fc0' }[mapId] || '#2c66ab';
     var gr = g.createLinearGradient(0, 0, 0, 512);
     var mid = '#' + new T.Color(zen).lerp(new T.Color(meta.bg), 0.4).getHexString();
     gr.addColorStop(0, zen); gr.addColorStop(0.72, mid); gr.addColorStop(1, hex(meta.fog));
@@ -332,5 +334,8 @@
     cb.addEventListener('change', function () { showFps = cb.checked; save('tahaddi_fps', showFps ? '1' : '0'); });
   }
 
-  window.TahaddiGfx = { init: init, afterBuild: afterBuild, mergeFighter: mergeFighter, frame: frame, flash: flash };
+  /* texturas chegaram depois do mapa montado: refaz o relevo */
+  function refresh() { if (ctx) apply(); }
+
+  window.TahaddiGfx = { refresh: refresh, init: init, afterBuild: afterBuild, mergeFighter: mergeFighter, frame: frame, flash: flash };
 })();

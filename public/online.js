@@ -43,9 +43,9 @@
   /* ---------------- UI ---------------- */
   var css = document.createElement('style');
   css.textContent = [
-    '#onlineUI{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;',
+    '#onlineUI{position:fixed;inset:0;z-index:60;display:none;align-items:flex-start;justify-content:center;',
     'background:radial-gradient(120% 120% at 50% 20%,rgba(38,55,70,.78),rgba(8,8,10,.96));padding:14px;overflow:auto}',
-    '#onlineCard{position:relative;width:min(680px,100%);background:linear-gradient(180deg,rgba(38,55,70,.96),rgba(13,14,16,.97));border:1px solid #C99A50;border-radius:14px;',
+    '#onlineCard{position:relative;margin:auto;height:max-content;flex:0 0 auto;width:min(680px,100%);background:linear-gradient(180deg,rgba(38,55,70,.96),rgba(13,14,16,.97));border:1px solid #C99A50;border-radius:14px;',
     'padding:20px 20px 16px;color:#f2ead8;font-family:Rajdhani,"Segoe UI",system-ui,sans-serif;box-shadow:0 18px 60px rgba(0,0,0,.6)}',
     '#onlineCard h1{margin:0;font-family:Oswald,sans-serif;letter-spacing:.06em;font-size:30px}',
     '#onlineCard h1 em{color:#C99A50;font-style:normal}',
@@ -106,6 +106,8 @@
     '<div class="onlineTitle">MODO ONLINE</div>' +
     '<div class="sub">Entre direto numa sala aberta, crie a sua (aberta ou privada) e mande o código, ou entre com um código.</div>' +
     '<div id="onlineHome">' +
+      '<button type="button" class="oBtn" id="oQuick" style="font-size:20px;padding:14px">⚡ PARTIDA RÁPIDA</button>' +
+      '<div class="sub" style="text-align:center">Um toque: entra numa sala com vaga (ou cria uma) e já começa.</div>' +
       '<label>SEU NOME</label><input id="oName" maxlength="18" placeholder="Ex.: Ricardo">' +
       '<div class="oRow"><div><label>TIME</label><select id="oTeam">' +
         '<option value="insurgentes">Terroristas</option><option value="militares">Militares</option></select></div>' +
@@ -119,7 +121,7 @@
         '<option value="bots">Multiplayer com bots (completa o tamanho)</option>' +
         '<option value="amigos">Só amigos (sem bots)</option></select></div>' +
       '<div><label>MAPA</label><select id="oMap">' +
-        '<option value="alhajar">AL-HAJAR</option><option value="dubai">DUBAI</option><option value="qatar">QATAR</option></select></div></div>' +
+        '<option value="alhajar">AL-HAJAR</option><option value="dubai">DUBAI</option><option value="qatar">QATAR</option><option value="floresta">FLORESTA</option></select></div></div>' +
       '<div class="oRow"><div><label>TAMANHO DA SALA</label><select id="oSize">' +
         '<option value="1">X1 (1x1)</option><option value="4">4x4</option>' +
         '<option value="5" selected>5x5</option><option value="6">6x6</option></select></div>' +
@@ -148,7 +150,7 @@
         '<div class="oRow"><div><label>MODO</label><select id="lMode">' +
           '<option value="bots">Multiplayer com bots</option><option value="amigos">Só amigos (sem bots)</option></select></div>' +
         '<div><label>MAPA</label><select id="lMap"><option value="alhajar">AL-HAJAR</option>' +
-          '<option value="dubai">DUBAI</option><option value="qatar">QATAR</option></select></div></div>' +
+          '<option value="dubai">DUBAI</option><option value="qatar">QATAR</option><option value="floresta">FLORESTA</option></select></div></div>' +
         '<div class="oRow"><div><label>TAMANHO DA SALA</label><select id="lSize">' +
           '<option value="1">X1 (1x1)</option><option value="4">4x4</option>' +
           '<option value="5">5x5</option><option value="6">6x6</option></select></div>' +
@@ -336,6 +338,22 @@
     });
   });
   $('oJoin').addEventListener('click', function () { joinRoomByCode($('oCode').value); });
+  /* partida rápida: sala com bots, no lobby, com vaga (de preferência no mapa escolhido) */
+  var quickStart = false;
+  $('oQuick').addEventListener('click', function () {
+    if (!$('oName').value) $('oName').value = 'Jogador';
+    var map = (B.selMap || 'alhajar');
+    connect(function () {
+      var open = openRooms.filter(function (r) { return r.phase === 'lobby' && r.mode === 'bots' && r.vacancies > 0 && r.map === map; })
+        .sort(function (a, b) { return b.players - a.players; });
+      quickStart = true;
+      if (open.length) joinRoomByCode(open[0].code);
+      else send({
+        type: 'create', name: $('oName').value, team: $('oTeam').value, char: $('oChar').value,
+        mode: 'bots', map: map, difficulty: 'normal', size: 5, visibility: 'public'
+      });
+    });
+  });
   function openOnlinePanel() {
     /* sincroniza com as escolhas da tela principal (mapa/time/personagem) */
     try {
@@ -704,6 +722,7 @@
         break;
       case 'joined': myId = msg.id; err(''); if (!inMatch) reconnectInfo = null; break;
       case 'error':
+        quickStart = false;
         err(msg.message);
         if (reconnectInfo && !inMatch) {
           reconnectInfo = null;
@@ -717,6 +736,7 @@
       case 'lobby':
         room = msg;
         isHost = msg.hostId === myId;
+        if (quickStart && !inMatch) { quickStart = false; if (isHost) send({ type: 'start' }); }
         if (!inMatch) renderLobby();
         else applyAssignments();
         break;
@@ -901,6 +921,12 @@
         }
         break;
       }
+      case 'airdrop':
+        if (window.TahaddiAirdrop) window.TahaddiAirdrop.add(msg);
+        break;
+      case 'airdropTaken':
+        if (window.TahaddiAirdrop) window.TahaddiAirdrop.take(msg.id, msg.byChar);
+        break;
       case 'dropRemoved':
         if (B.removeWeaponDrop) B.removeWeaponDrop(msg.dropId);
         break;

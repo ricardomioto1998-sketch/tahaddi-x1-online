@@ -142,7 +142,7 @@
   var siteMarkers = null;
   function sitePoint(name) {
     var s = (bomb && bomb.sites && bomb.sites[name]) ||
-      (name === 'A' ? { x: -42, z: 0 } : { x: 42, z: 0 });
+      (name === 'A' ? { x: -62, z: 0 } : { x: 62, z: 0 });
     /* marcador no ponto livre mais próximo do centro do site */
     var best = { x: s.x, z: s.z }, bestD = 1e9;
     (B.navNodes || []).forEach(function (n) {
@@ -249,7 +249,7 @@
     var me = meNow();
     if (!me) return null;
     if (bomb.state === 'carried' && bomb.carrierChar === me.char) {
-      var sites = bomb.sites || { A: { x: -42, z: 0 }, B: { x: 42, z: 0 } };
+      var sites = bomb.sites || { A: { x: -62, z: 0 }, B: { x: 62, z: 0 } };
       for (var name in sites) {
         if (Math.hypot(B.player.pos.x - sites[name].x, B.player.pos.z - sites[name].z) <=
             (bomb.siteRadius || 11)) return 'plant';
@@ -382,7 +382,7 @@
     if (bomb.state === 'carried' && bomb.carrierChar) {
       var carrier = B.fighterByChar(bomb.carrierChar);
       if (!bot(carrier)) return;
-      var sites = bomb.sites || { A: { x: -42, z: 0 }, B: { x: 42, z: 0 } };
+      var sites = bomb.sites || { A: { x: -62, z: 0 }, B: { x: 62, z: 0 } };
       for (var name in sites) {
         if (Math.hypot(carrier.pos.x - sites[name].x, carrier.pos.z - sites[name].z) <=
             (bomb.siteRadius || 11) - 2) { actor = carrier; action = 'plant'; }
@@ -400,7 +400,7 @@
   }
 
   /* ================= Bomba no modo solo (faz o papel do servidor) ================= */
-  var SITES = { A: { x: -42, z: 0 }, B: { x: 42, z: 0 } };
+  var SITES = { A: { x: -62, z: 0 }, B: { x: 62, z: 0 } };
   var PLANT_S = 3.2, DEFUSE_S = 5, FUSE_S = 60;
   var soloRound = 0, soloAct = null, fuseLeft = 0, soloLast = 0, lastPhase = '';
   function soloNewBomb() {
@@ -636,7 +636,7 @@
     var S = 256, ARENA = B.ARENA || 64, scale = S / (ARENA * 2 + 8);
     function mx(x) { return (x + ARENA + 4) * scale; }
     function mz(z) { return (z + ARENA + 4) * scale; }
-    [['A', -42, 0, '#ff8a8e'], ['B', 42, 0, '#8ac2ff']].forEach(function (s) {
+    [['A', -62, 0, '#ff8a8e'], ['B', 62, 0, '#8ac2ff']].forEach(function (s) {
       g.strokeStyle = s[3]; g.lineWidth = 2;
       g.beginPath(); g.arc(mx(s[1]), mz(s[2]), 11 * scale, 0, 7); g.stroke();
       g.fillStyle = s[3]; g.font = '900 17px Oswald, sans-serif';
@@ -681,9 +681,9 @@
       if (!extraDust) {
         var N = 420, pos = new Float32Array(N * 3);
         for (var i = 0; i < N; i++) {
-          pos[i * 3] = (Math.random() * 2 - 1) * 64;
+          pos[i * 3] = (Math.random() * 2 - 1) * 104;
           pos[i * 3 + 1] = Math.random() * 9 + 0.2;
-          pos[i * 3 + 2] = (Math.random() * 2 - 1) * 64;
+          pos[i * 3 + 2] = (Math.random() * 2 - 1) * 104;
         }
         var geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));

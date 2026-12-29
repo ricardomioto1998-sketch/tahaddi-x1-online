@@ -87,7 +87,8 @@ async function waitFrom(c, mark, type, pred, timeout = 5000) {
       online.data.includes('charFigureSVG'));
     check('mira configurável (ponto/bolinha/cruz + cores)',
       home.data.includes('chShapeRow') && home.data.includes('data-shape="bolinha"') && home.data.includes('#35e065'));
-    check('mapas com interiores e túneis', home.data.includes('enterableHouse') && home.data.includes('function tunnel'));
+    const world = await get('/world.js');
+    check('mapas com interiores e túneis', world.data.includes('function house') && world.data.includes('function tunnel') && world.data.includes('function floresta'));
     check('setinha de equipe azul/vermelha', home.data.includes('#2f8fff') && home.data.includes('#ff3b30'));
     check('microfone da equipe (tecla K)', online.data.includes('KeyK') && online.data.includes("type: 'voice'"));
     check('UI de salas abertas + seletores de tamanho/visibilidade',
@@ -123,11 +124,11 @@ async function waitFrom(c, mark, type, pred, timeout = 5000) {
     check('física rígida: colliders em tudo + substeps anti-tunneling + degrau 0,55m',
       home.data.includes('moveWithCollision') && home.data.includes('STEP_UP') &&
       home.data.includes('colliderGrid'));
-    check('casas sem porta: vão aberto de 2,2m (só passa pelo vão)',
-      home.data.includes('doorW=2.2') && home.data.includes('sem folha de porta'));
+    check('casas sem porta: vão aberto de 2,3m (só passa pelo vão)',
+      world.data.includes('w: 2.3') && world.data.includes("kind: 'doorIn'"));
     check('bots inteligentes: navegação fina + POIs (casas/túneis) + A*',
       home.data.includes('navPOIs') && home.data.includes('findPath') &&
-      home.data.includes("kind:'door'") && home.data.includes("'tunnelOut'"));
+      world.data.includes("kind: 'door'") && world.data.includes("'tunnelOut'"));
     check('bots anti-preso: progresso, backtrack pela trilha e ponto livre',
       home.data.includes('stuckLevel') && home.data.includes('backtrackDir') &&
       home.data.includes('nearestFreePoint') && home.data.includes('Anti-preso escalonado') &&
@@ -582,7 +583,7 @@ async function waitFrom(c, mark, type, pred, timeout = 5000) {
     fixA.send({ type: 'state', pos: { x: 9999, y: 999, z: -9999 }, yaw: 'x', hp: 500, alive: true, weapon: 'ak' });
     const clamped = await waitFrom(fixC, fmC, 'state', (m) => m.char === 'desert');
     check('state absurdo é saneado (posição/hp/yaw)',
-      clamped.pos.x <= 70 && clamped.pos.z >= -70 && clamped.hp === 100 && clamped.yaw === 0);
+      clamped.pos.x <= 110 && clamped.pos.z >= -110 && clamped.hp === 100 && clamped.yaw === 0);
     // granada inválida não é espalhada; válida chega saneada
     const fmC2 = fixC.msgs.length;
     fixA.send({ type: 'grenade', grenadeType: 'nuke', origin: { x: 0, y: 1, z: 40 }, vel: { x: 0, y: 5, z: -20 }, fuse: 99, ownerChar: 'desert' });
@@ -663,8 +664,8 @@ async function waitFrom(c, mark, type, pred, timeout = 5000) {
       t1.send({ type: 'ready' }); mil.send({ type: 'ready' });
       await waitFrom(t1, 0, 'phase', (m) => m.phase === 'live');
       // terrorista vai ao site A e planta
-      t1.send({ type: 'state', pos: { x: -42, y: 0, z: 0 }, yaw: 0, hp: 100, alive: true, weapon: 'knife' });
-      mil.send({ type: 'state', pos: { x: 42, y: 0, z: 0 }, yaw: 0, hp: 100, alive: true, weapon: 'knife' });
+      t1.send({ type: 'state', pos: { x: -62, y: 0, z: 0 }, yaw: 0, hp: 100, alive: true, weapon: 'knife' });
+      mil.send({ type: 'state', pos: { x: 62, y: 0, z: 0 }, yaw: 0, hp: 100, alive: true, weapon: 'knife' });
       await sleep(150);
       const plantMark = mil.msgs.length;
       t1.send({ type: 'bombAction', action: 'plant' });
@@ -672,7 +673,7 @@ async function waitFrom(c, mark, type, pred, timeout = 5000) {
       check('terrorista planta a bomba no site A (servidor confirma)',
         planted.site === 'A' && planted.endsAt > Date.now());
       // militar vai até a bomba e defusa
-      mil.send({ type: 'state', pos: { x: -42, y: 0, z: 1 }, yaw: 0, hp: 100, alive: true, weapon: 'knife' });
+      mil.send({ type: 'state', pos: { x: -62, y: 0, z: 1 }, yaw: 0, hp: 100, alive: true, weapon: 'knife' });
       await sleep(150);
       const defMark = t1.msgs.length;
       mil.send({ type: 'bombAction', action: 'defuse' });

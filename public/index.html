@@ -588,7 +588,7 @@
   #weaponSlots button.sel{border-color:#f0cd8a;color:#171410;background:linear-gradient(180deg,#f0cd8a,#C99A50);}
   #weaponSlots button.emptySlot{opacity:.38;border-style:dashed;cursor:not-allowed;}
 </style>
-<link rel="stylesheet" href="menu.css?v=6">
+<link rel="stylesheet" href="menu.css?v=7">
 </head>
 <body>
 <div id="game"></div>
@@ -738,7 +738,7 @@
       <div><b>SHIFT</b>correr</div><div><b>CTRL / C</b>agachar · slide correndo</div>
       <div><b>ESPAÇO</b>pular</div><div><b>CLIQUE ESQ.</b>atirar</div>
       <div><b>CLIQUE DIR.</b>mirar · luneta na sniper</div><div><b>R</b>recarregar</div>
-      <div><b>1 FACA · 2 PISTOLA · 3 SMG · 4 FUZIL · 5 SNIPER</b>trocar de arma · scroll/Q também</div><div><b>G</b>equipar granada · segure o clique p/ força, solte p/ lançar</div><div><b>E</b>pegar arma do chão (loot)</div><div><b>X</b>dropar arma atual</div>
+      <div><b>1 FACA · 2 PISTOLA · 3 SMG · 4 FUZIL · 5 SNIPER</b>trocar de arma · scroll/Q também</div><div><b>G</b>equipar granada · segure o clique p/ força, solte p/ lançar</div><div><b>E</b>pegar arma do chão (loot)</div><div><b>X</b>dropar arma atual</div><div><b>F</b>subir/descer do quadriciclo · plantar/desarmar a bomba</div>
       <div><b>B</b>abrir/fechar o mercado</div><div><b>← →</b>abas do mercado</div>
       <div><b>ESC / O</b>pausar · configurações</div><div><b>SEGURAR K</b>falar com a equipe (microfone)</div>
       <div><b>CELULAR</b>analógico + botões · ⚙ ajusta o HUD</div>
@@ -868,9 +868,9 @@
 <script src="chars.js?v=2"></script>
 <script src="human.js?v=6"></script>
 <script src="world.js?v=2"></script>
-<script src="airdrop.js?v=3"></script>
+<script src="airdrop.js?v=4"></script>
 <script src="arsenal.js?v=1"></script>
-<script src="quad.js?v=1"></script>
+<script src="quad.js?v=2"></script>
 <script>
 (function(){
 "use strict";
@@ -2093,7 +2093,7 @@ var GUN_SOUND_PROFILES={
 /* ===== Gravações reais (domínio público, ver sfx/CREDITS.md) ===== */
 var sfxData={},sfxBuf={};
 ['ar','pistol','pistol-2','pistol-3','deagle','smg','shotgun','sniper','burst','lmg','bolt','pump','reload','reload-end','dry','knife','knife-2','knife-hit'].forEach(function(n){
-  fetch('sfx/'+n+'.ogg').then(function(r){return r.ok?r.arrayBuffer():null;}).then(function(b){if(b){sfxData[n]=b;decodeSfx();}}).catch(function(){});
+  fetch('sfx/'+n+'.mp3').then(function(r){return r.ok?r.arrayBuffer():null;}).then(function(b){if(b){sfxData[n]=b;decodeSfx();}}).catch(function(){});
 });
 function decodeSfx(){
   if(!AC)return;
@@ -2793,6 +2793,7 @@ function speakVamosLa(){
   var key=vamosLaMatch+':'+roundNum;
   if(vamosLaRound===key)return;
   vamosLaRound=key;
+  if(window.TahaddiVoice&&window.TahaddiVoice.ready){setTimeout(function(){vox('start',null);},250);return;}
   try{
     if(!window.speechSynthesis)return;
     var u=new SpeechSynthesisUtterance('Vamos lá!');
@@ -3342,7 +3343,7 @@ function hSpeed(v){return Math.hypot(v.x,v.z);}
 function startReload(){
   var w=curWeapon();
   if(w.melee||player.reloading>0||player.switching>0||curAmmo()>=w.mag||!player.alive)return;
-  player.reloading=w.reload;player.reloadTotal=w.reload;SFX.reload();updateHUD();
+  player.reloading=w.reload;player.reloadTotal=w.reload;SFX.reload();vox('reload',null);updateHUD();
 }
 /* Troca em duas fases: baixa a arma atual (modelo+HUD continuam nela),
    no ponto mais baixo troca modelo/current/HUD de uma vez e saca a nova.
@@ -3564,6 +3565,7 @@ function damageFighter(f,dmg,opts){if(window.__OH&&window.__OH.damageFighter&&wi
   var res=applyArmor(dmg,armorBefore,f.helmet,zone);
   f.armor=res.armor;
   f.hp-=res.dmg;
+  if(f.hp>0&&res.dmg>18&&vox('hurt',f)&&window.TahaddiVoice)window.TahaddiVoice.reply('ack',f.cfg.id,0.5,1800);
   if(res.helmetBroke){
     f.helmet=false;burst(fighterEye(f),18,0xdde6ee,3,0.5,6,0.8);
     if(opts.attacker==='player'){showToast('CAPACETE DE '+f.cfg.name+' QUEBROU');SFX.armorBreak();}
@@ -3615,6 +3617,7 @@ function killFighter(f,opts){if(window.__OH&&window.__OH.killFighter)window.__OH
   opts=opts||{};
   var headshot=opts.zone==='head'||opts.headshot;
   f.alive=false;f.hp=0;f.deadT=0;
+  if(window.TahaddiVoice)window.TahaddiVoice.kill(f,opts.attacker==='player'?'player':opts.attackerFighter,headshot);
   f.tag.sprite.visible=false;
   burst(fighterChest(f),30,0xd9bc82,3.2,0.9,3,1.2);
   var attackerName='—',attackerTeam=null;
@@ -3648,6 +3651,7 @@ function damagePlayer(dmg,opts){if(window.__OH&&window.__OH.damagePlayer&&window
   var res=applyArmor(dmg,armorBefore,player.helmet,zone);
   player.armor=res.armor;
   player.hp-=res.dmg;player.lastHurt=matchTime;
+  if(player.hp>0&&player.hp<45&&vox('hurt',null)&&window.TahaddiVoice)window.TahaddiVoice.reply('ack',selChar,0.7,1600);
   if(res.helmetBroke){
     player.helmet=false;showToast('⛑ O CAPACETE SALVOU VOCÊ!');SFX.armorBreak();
   }else if(armorBefore>0&&player.armor<=0){
@@ -3682,6 +3686,7 @@ function killPlayer(opts){if(window.__OH&&window.__OH.killPlayer)window.__OH.kil
   updatePips();updateHUD();
   if(window.__onKillEvent)window.__onKillEvent({victim:selChar,headshot:headshot,
     byPlayer:false,selfDeath:true,victimTeam:selTeam});
+  if(window.TahaddiVoice)window.TahaddiVoice.kill(null,opts.attackerFighter,headshot);
   checkRoundEnd();
 }
 function awardMoney(amount,reason){
@@ -3743,6 +3748,7 @@ function nextNadeType(){
   return null;
 }
 function spawnGrenade(type,origin,vel,fuse,ownerTeam,ownerFighter,fromPlayer){if(window.__OH&&window.__OH.grenade)window.__OH.grenade(type,origin,vel,fuse,ownerTeam,ownerFighter,fromPlayer);
+  vox(type==='flash'?'flash':type==='smoke'?'smoke':'nade',fromPlayer?null:ownerFighter);
   var mesh=new THREE.Mesh(nadeGeo,nadeMats[type]);
   mesh.position.copy(origin);
   mesh.castShadow=true;scene.add(mesh);
@@ -4336,35 +4342,20 @@ function botThinkGrenade(f,targetPos,dist,hasTarget){
 }
 
 /* ---- Rádio da equipe: bot avista inimigo e avisa o time ---- */
-var RADIO_PHRASES=[
-  'Tem inimigo aqui comigo!','Inimigo avistado!','Contato aqui!',
-  'Inimigo na minha frente!','Achei um deles, vem pra cá!',
-  'Contato, contato! Preciso de apoio!','Inimigo aqui, cobertura!',
-  'Vi movimento inimigo aqui!','Eles estão aqui comigo!'
-];
-var radioLastAt=-99,radioLastPhrase=-1;
+function vox(cat,who){var V=window.TahaddiVoice;return V?V.say(cat,who):null;}
+var radioLastAt=-99;
 function botRadioCallout(f){
-  /* só o time do jogador ouve/vê; o outro time avisa internamente (IA) */
-  if(f.team!==selTeam||phase!=='live')return;
+  /* o time do jogador ouve pelo rádio; inimigo só é ouvido de perto */
+  if(phase!=='live')return;
+  if(f.team!==selTeam){vox('spotted',f);return;}
   if(matchTime-radioLastAt<6)return; /* não repetir demais */
+  var phrase=vox('spotted',f);
+  if(!phrase)return;
   radioLastAt=matchTime;
-  var i;
-  do{i=Math.floor(Math.random()*RADIO_PHRASES.length);}while(i===radioLastPhrase&&RADIO_PHRASES.length>1);
-  radioLastPhrase=i;
-  var phrase=RADIO_PHRASES[i];
   addKillfeed('📻 <b>'+f.cfg.name+'</b>: '+phrase);
   if(window.__onBotRadio)window.__onBotRadio(f,phrase);
   if(SFX.radio)SFX.radio();
-  try{
-    if(window.speechSynthesis&&AC){
-      var u=new SpeechSynthesisUtterance(phrase);
-      u.lang='pt-BR';u.rate=1.18;u.volume=0.55;
-      u.pitch=0.85+((f.lane||0)%5)*0.09;
-      var vs=speechSynthesis.getVoices().filter(function(v){return /^pt/i.test(v.lang);});
-      if(vs.length)u.voice=vs[(f.lane||0)%vs.length];
-      speechSynthesis.speak(u);
-    }
-  }catch(e){/* sem voz: fica bip + legenda */}
+  if(window.TahaddiVoice)window.TahaddiVoice.reply('ack',f.cfg.id,0.6,1900);
 }
 
 /* ===== Navegação/steering dos bots =====
@@ -6173,12 +6164,14 @@ function endRound(won,reason){if(window.__OH&&window.__OH.endRound&&window.__OH.
   var reward,detail;
   if(won===true){
     addCredits(150);
+    setTimeout(function(){vox('win',null);},900);
     score.me++;lossStreak=0;
     reward=3250;detail='VITÓRIA DA RODADA';
     showBanner('RODADA <em>VENCIDA</em>',reason+' · +$3250 · '+score.me+' — '+score.enemy,3000);
     SFX.win();
   }else if(won===false){
     score.enemy++;lossStreak++;
+    setTimeout(function(){vox('lose',null);},900);
     reward=1400+Math.min(2000,(lossStreak-1)*500);
     detail='DERROTA DA RODADA';
     showBanner('RODADA <em>PERDIDA</em>',reason+' · +$'+reward+' · '+score.me+' — '+score.enemy,3000);
@@ -6722,9 +6715,10 @@ window.__tahaddi={
 };
 })();
 </script>
+<script src="voice.js?v=1"></script>
 <script src="enhancements.js?v=20261221"></script>
-<script src="online.js?v=20261229"></script>
-<script src="online-plus.js?v=20261229"></script>
+<script src="online.js?v=20261230"></script>
+<script src="online-plus.js?v=20261230"></script>
 <script src="menu.js?v=1"></script>
 <script>
 /* Fallback: o botão online nunca some; se online.js falhar/atrasar, avisa e tenta de novo. */

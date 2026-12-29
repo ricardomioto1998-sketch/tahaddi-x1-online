@@ -520,12 +520,17 @@
       speechSynthesis.speak(u);
     } catch (e) {}
   }
+  function announceVoice(id, text) {
+    var V = window.TahaddiVoice;
+    if (V && V.ready) V.announce(id); else say(text);
+  }
   function announce(b) {
     var st = b ? b.state : null;
     if (st === seenState) return;
     var before = seenState;
     seenState = st;
     if (!bombOn() || !before) return;
+    if (st === 'exploded' && window.TahaddiVoice) window.TahaddiVoice.announce('exploded');
     if (st === 'planted') {
       B.showBanner('💣 A BOMBA FOI <em>PLANTADA</em>',
         'SITE ' + b.site + ' · EXPLODE EM ' + (b.bombSeconds || 60) + 's · ' +
@@ -533,11 +538,14 @@
       B.addKillfeed('💣 <b>A bomba foi plantada</b> no site ' + b.site);
       B.SFX.bombArmed(1);
       B.SFX.radio();
-      setTimeout(function () { say('A bomba foi plantada'); }, 450);
+      setTimeout(function () { announceVoice('planted', 'A bomba foi plantada'); }, 450);
+      setTimeout(function () {
+        var V = window.TahaddiVoice; if (V) V.reply(B.selTeam === 'militares' ? 'bomb_go' : 'bomb_defend', null, 1, 10);
+      }, 2400);
     } else if (st === 'defused') {
       B.addKillfeed('🛡 <b>A bomba foi desarmada</b>');
       B.SFX.defused(1);
-      setTimeout(function () { say('A bomba foi desarmada'); }, 800);
+      setTimeout(function () { announceVoice('defused', 'A bomba foi desarmada'); }, 800);
     }
   }
   /* volume pela distância de quem ouve (vivo: você; morto: quem assiste) */
@@ -569,6 +577,7 @@
       var plant = bomb.action.type === 'plant';
       var a = actor(bomb.action.byChar);
       if (a) {
+        if (window.TahaddiVoice) window.TahaddiVoice.say(plant ? 'bomb_plant' : 'bomb_defuse', bomb.action.byChar);
         var mine = bomb.action.byChar === B.selChar;
         var vol = mine ? 1 : hearing(a.pos.x, a.pos.z, 32);
         if (plant) B.SFX.bombKey(vol); else B.SFX.defuseTick(vol);

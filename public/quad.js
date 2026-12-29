@@ -106,6 +106,7 @@
     mine = i; var q = quads[i];
     q.speed = 0; q.vel.set(0, 0, 0);
     B.player.reloading = 0; B.player.crouch = false; B.player.sliding = 0;
+    if (window.TahaddiVoice) window.TahaddiVoice.say('quad', null);
     B.showToast(('ontouchstart' in window) ? 'QUADRICICLO: use o direcional' : 'QUADRICICLO: W/S acelera e freia, A/D vira, F desce');
   }
   function dismount() {

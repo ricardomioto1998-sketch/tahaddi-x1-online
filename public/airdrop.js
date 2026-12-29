@@ -69,12 +69,15 @@
     B.scene.add(mesh);
     drops.push({ id: info.id, x: info.x, z: info.z, weapon: info.weapon, mesh: mesh, t: 0, landed: false, claimT: 0 });
     flyOver(info.x, info.z);
+    var V = window.TahaddiVoice;
+    if (V) { V.announce('drop'); setTimeout(function () { V.reply('drop', null, 0.7, 10); }, 2200); }
   }
   function take(id, byChar) {
     for (var i = 0; i < drops.length; i++) {
       var d = drops[i];
       if (d.id !== id) continue;
       remove(d); drops.splice(i, 1);
+      if (byChar && window.TahaddiVoice) window.TahaddiVoice.say('drop', byChar);
       if (byChar && byChar === B.selChar) {
         B.supplyDrop(d.weapon);
         B.showToast(d.weapon === 'vest' ? 'COLETE + CAPACETE, vida e granadas' : 'DROP: ' + d.weapon.toUpperCase() + ', colete, capacete, vida e granadas');

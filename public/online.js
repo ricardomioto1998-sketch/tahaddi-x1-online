@@ -817,6 +817,7 @@
         if (!inMatch) break;
         var rf = B.fighterByChar(msg.fromChar);
         B.addKillfeed('📻 <b>' + (rf ? rf.cfg.name : 'EQUIPE') + '</b>: ' + msg.phrase);
+        if (window.TahaddiVoice) window.TahaddiVoice.radio(msg.fromChar);
         if (B.SFX.radio) B.SFX.radio();
         break;
       }

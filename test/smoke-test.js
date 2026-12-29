@@ -119,7 +119,7 @@ async function waitFrom(c, mark, type, pred, timeout = 5000) {
       home.data.includes("Math.random()<0.58?'pistol':'knife'") &&
       home.data.includes('hasPistol') && home.data.includes("botSwitchWeapon(f,'knife')"));
     check('bots insano: rajada precisa no corpo + sprint + rádio da equipe',
-      home.data.includes('botRadioCallout') && home.data.includes('Tem inimigo aqui comigo') &&
+      home.data.includes('botRadioCallout') && JSON.parse(require('fs').readFileSync(require('path').join(__dirname,'../public/voices/manifest.json'),'utf8')).lines.spotted.length>=3 &&
       home.data.includes('sprint:1.42') && home.data.includes('acc=Math.min(acc,0.78)'));
     check('física rígida: colliders em tudo + substeps anti-tunneling + degrau 0,55m',
       home.data.includes('moveWithCollision') && home.data.includes('STEP_UP') &&

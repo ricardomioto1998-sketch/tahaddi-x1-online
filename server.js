@@ -15,10 +15,10 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const BUY_SECONDS = 15;
-/* Cronômetro POR RODADA (online): 3 minutos de rodada viva. Se ninguém
+/* Cronômetro POR RODADA (online): 5 minutos de rodada viva. Se ninguém
    vencer nesse tempo, o mapa explode e a próxima rodada começa.
    (Env só p/ teste automatizado; produção = 60s.) */
-const ROUND_SECONDS = Math.max(3, parseInt(process.env.TAHADDI_ROUND_SECONDS, 10) || 180);
+const ROUND_SECONDS = Math.max(3, parseInt(process.env.TAHADDI_ROUND_SECONDS, 10) || 300);
 const OVER_SECONDS = 4;
 const WIN_ROUNDS = 6;
 const EXPLODE_SECONDS = Math.max(1, parseInt(process.env.TAHADDI_EXPLODE_SECONDS, 10) || 4);
@@ -37,9 +37,9 @@ const CHARACTERS = {
 };
 const MAPS = ['alhajar', 'dubai', 'qatar', 'floresta'];
 /* Drop aéreo: pontos livres em todos os mapas, 2 por rodada. */
-const AIRDROP_SPOTS = [[0, 22], [0, -22], [0, 46], [0, -46], [0, 72], [0, -72], [36, 0], [-36, 0]];
-const AIRDROP_WEAPONS = ['awp', 'm4', 'ak', 'p90', 'xm', 'scout'];
-const AIRDROP_TIMES = [30, 95];
+const AIRDROP_SPOTS = [[0, 22], [0, -22], [0, 46], [0, -46], [0, 72], [0, -72], [36, 0], [-36, 0], [18, 34], [-18, -34], [-18, 34], [18, -34]];
+const AIRDROP_WEAPONS = ['awp', 'm4', 'ak', 'p90', 'xm', 'scout', 'galil', 'mp5', 'nova', 'deagle', 'vest', 'vest'];
+const AIRDROP_TIMES = [30, 60, 90, 120, 150, 180, 210, 240, 270]; // um avião a cada 30 s
 const AIRDROP_FALL_MS = 9000;
 function clearAirdrops(room) {
   (room.airdropTimers || []).forEach(clearTimeout);
@@ -128,7 +128,7 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2'
+  '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.woff2': 'font/woff2'
 };
 
 const server = http.createServer((req, res) => {
@@ -385,7 +385,7 @@ function setPhase(room, phase, seconds) {
     room.timer = setTimeout(() => startLive(room), seconds * 1000);
   } else if (phase === 'live') {
     room.timer = setTimeout(() => {
-      /* 3 minutos sem vencedor: o mapa explode e vem a próxima rodada.
+      /* 5 minutos sem vencedor: o mapa explode e vem a próxima rodada.
          Com a bomba plantada o relógio da bomba manda (timer trocado). */
       if (room.bomb && room.bomb.state === 'planted') return;
       explodeRound(room);

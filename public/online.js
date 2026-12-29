@@ -797,7 +797,7 @@
         pendingDrop = false; pendingPickup = null;
         window.__explodeReason = msg.scope === 'bomb'
           ? 'A BOMBA EXPLODIU · TERRORISTAS VENCEM A RODADA'
-          : '3 MINUTOS SEM VENCEDOR · PRÓXIMA RODADA';
+          : '5 MINUTOS SEM VENCEDOR · PRÓXIMA RODADA';
         if (inMatch && B.explodeMap) B.explodeMap();
         break;
       }

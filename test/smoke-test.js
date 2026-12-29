@@ -177,7 +177,8 @@ async function waitFrom(c, mark, type, pred, timeout = 5000) {
     check('viewmodel distinto por arma (14 variantes) + saque em duas fases',
       home.data.includes('weaponVariantGroups') &&
       ['glock','usp','p250','deagle','mp5','p90','nova','xm','galil','ak','m4','scout','awp','knife']
-        .every((id) => home.data.includes("variant('" + id + "')")) &&
+        .every((id) => (() => { const src = require('fs').readFileSync(require('path').join(__dirname, '../public/arsenal.js'), 'utf8'); return src.includes('W.' + id + ' =') || src.includes("'" + id + "'"); })()) &&
+      home.data.includes('arsenal.js') && home.data.includes('TahaddiArsenal.build') &&
       home.data.includes('WEAPON_VIEW') && home.data.includes('commitWeaponSwitch') &&
       home.data.includes('pendingWeapon') && home.data.includes('shownWeaponId'));
     check('cérebro individual por bot (persona, memória, audição, rotas próprias)',

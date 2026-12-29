@@ -3,8 +3,9 @@
 (function () {
   'use strict';
   var T = window.THREE, B = null, drops = [], plane = null, clock = 0, next = 30, count = 0;
-  var SPOTS = [[0, 22], [0, -22], [0, 46], [0, -46], [0, 72], [0, -72], [36, 0], [-36, 0]];
-  var WEAPONS = ['awp', 'm4', 'ak', 'p90', 'xm', 'scout'];
+  var SPOTS = [[0, 22], [0, -22], [0, 46], [0, -46], [0, 72], [0, -72], [36, 0], [-36, 0], [18, 34], [-18, -34], [-18, 34], [18, -34]];
+  var WEAPONS = ['awp', 'm4', 'ak', 'p90', 'xm', 'scout', 'galil', 'mp5', 'nova', 'deagle', 'vest', 'vest'];
+  var TIER = { awp: 'sniper', scout: 'sniper', m4: 'rifle', ak: 'rifle', galil: 'rifle', p90: 'smg', mp5: 'smg', xm: 'shotgun', nova: 'shotgun', deagle: 'pistol' };
   var FALL = 9; /* segundos da porta do avião até o chão */
 
   function std(color, rough) { return new T.MeshStandardMaterial({ color: color, roughness: rough == null ? 0.8 : rough }); }
@@ -76,7 +77,7 @@
       remove(d); drops.splice(i, 1);
       if (byChar && byChar === B.selChar) {
         B.supplyDrop(d.weapon);
-        B.showToast('SUPRIMENTOS COLETADOS: arma, colete, capacete, vida e granadas');
+        B.showToast(d.weapon === 'vest' ? 'COLETE + CAPACETE, vida e granadas' : 'DROP: ' + d.weapon.toUpperCase() + ', colete, capacete, vida e granadas');
       } else if (byChar) B.showToast('O DROP FOI COLETADO');
       return;
     }
@@ -86,11 +87,12 @@
     var online = !!(window.__tahaddiOnlineState && window.__tahaddiOnlineState.inMatch);
     if (B.phase !== 'live') { if (drops.length || plane || clock) reset(); return; }
     clock += dt;
-    if (!online && count < 2 && clock >= next) {
+    if (!online && clock >= next) {
+      if (drops.length >= 4) { remove(drops[0]); drops.shift(); }
       var free = SPOTS.filter(function (s) { return !B.pointBlocked(s[0], s[1], 0.8, 0); });
       var s = free[Math.floor(Math.random() * free.length)];
       if (s) add({ id: 'solo' + Date.now(), x: s[0], z: s[1], weapon: WEAPONS[Math.floor(Math.random() * WEAPONS.length)] });
-      count++; next += 65;
+      count++; next += 30;
     }
     if (plane) {
       plane.position.x += 55 * dt;
@@ -130,6 +132,8 @@
         })[0];
         if (bot) {
           bot.hp = 100; bot.armor = 100; bot.helmet = true;
+          var tier = TIER[d.weapon];
+          if (tier && tier !== 'pistol') { bot.primaryTier = tier; bot.weaponTier = tier; bot.ammoByTier[tier] = 60; bot.ammo = 60; }
           take(d.id, bot.cfg.id);
         }
       }

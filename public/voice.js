@@ -3,9 +3,14 @@
   'use strict';
   var VOICE_OF = { desert: 'm1', shadow: 'm3', nomad: 'm4', viper: 'm5', scorpion: 'm2', dune: 'm4',
     falcon: 'm5', valkyrie: 'f1', ghost: 'm3', rhino: 'm2', sniper: 'm1', atlas: 'm4' };
-  var man = null, cache = {}, busyUntil = 0, annUntil = 0, lastCat = {}, lastIdx = {}, pending = [];
+  var man = null, fish = [], cache = {}, busyUntil = 0, annUntil = 0, lastCat = {}, lastIdx = {}, pending = [];
   var streak = 0, streakAt = 0, roundKills = {}, lastSaid = null;
   fetch('voices/manifest.json').then(function (r) { return r.json(); }).then(function (m) { man = m; }).catch(function () {});
+
+  /* vozes do Fish Audio, se o build as gerou */
+  fetch('voices/fish/manifest.json').then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (m) { if (m && m.voices) fish = m.voices; }).catch(function () {});
+  function file(profile, name) { return (fish.indexOf(profile) >= 0 ? 'fish/' : '') + name; }
 
   function B() { return window.__tahaddiBridge; }
   function now() { return performance.now() / 1000; }
@@ -68,7 +73,7 @@
     if (i === lastIdx[key]) i = (i + 1) % lines.length;
     lastIdx[key] = i; lastCat[key] = t; busyUntil = t + 1.6;
     var v = VOICE_OF[a.id] || 'm1';
-    play(v + '_' + cat + '_' + i, vol, radio);
+    play(file(v, v + '_' + cat + '_' + i), vol, radio);
     var text = lines[i].replace('{eu}', 'eu').replace('{so}', v === 'f1' ? 'sozinha' : 'sozinho');
     if (v === 'f1') text = text.replace('Homem caído', 'Aliado caído');
     if (mine) lastSaid = a.id;
@@ -90,7 +95,7 @@
     var b = B(); if (!b || !man) return;
     var t = now(), wait = Math.max(0, annUntil - t);
     annUntil = t + wait + 1.8;
-    setTimeout(function () { play('ann_' + id, 1, false); }, wait * 1000);
+    setTimeout(function () { play(file('ann', 'ann_' + id), 1, false); }, wait * 1000);
   }
 
   /* ---- medalha de abate na tela ---- */

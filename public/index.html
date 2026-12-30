@@ -738,7 +738,7 @@
       <div><b>SHIFT</b>correr</div><div><b>CTRL / C</b>agachar · slide correndo</div>
       <div><b>ESPAÇO</b>pular</div><div><b>CLIQUE ESQ.</b>atirar</div>
       <div><b>CLIQUE DIR.</b>mirar · luneta na sniper</div><div><b>R</b>recarregar</div>
-      <div><b>1 FACA · 2 PISTOLA · 3 SMG · 4 FUZIL · 5 SNIPER</b>trocar de arma · scroll/Q também</div><div><b>G</b>equipar granada · segure o clique p/ força, solte p/ lançar</div><div><b>E</b>pegar arma do chão (loot)</div><div><b>X</b>dropar arma atual</div><div><b>F</b>subir/descer do quadriciclo · plantar/desarmar a bomba</div>
+      <div><b>1 FACA · 2 PISTOLA · 3 SMG · 4 FUZIL · 5 SNIPER</b>trocar de arma · scroll/Q também</div><div><b>G</b>equipar granada · segure o clique p/ força, solte p/ lançar</div><div><b>E</b>pegar arma do chão (loot)</div><div><b>X</b>dropar arma atual</div><div><b>TAB</b>segure para ver o placar (abates e mortes)</div><div><b>F</b>subir/descer do quadriciclo · plantar/desarmar a bomba</div>
       <div><b>B</b>abrir/fechar o mercado</div><div><b>← →</b>abas do mercado</div>
       <div><b>ESC / O</b>pausar · configurações</div><div><b>SEGURAR K</b>falar com a equipe (microfone)</div>
       <div><b>CELULAR</b>analógico + botões · ⚙ ajusta o HUD</div>
@@ -3618,6 +3618,7 @@ function killFighter(f,opts){if(window.__OH&&window.__OH.killFighter)window.__OH
   var headshot=opts.zone==='head'||opts.headshot;
   f.alive=false;f.hp=0;f.deadT=0;
   if(window.TahaddiVoice)window.TahaddiVoice.kill(f,opts.attacker==='player'?'player':opts.attackerFighter,headshot);
+  if(window.TahaddiScore)window.TahaddiScore.kill(f,opts.attacker==='player'?'player':opts.attackerFighter);
   f.tag.sprite.visible=false;
   burst(fighterChest(f),30,0xd9bc82,3.2,0.9,3,1.2);
   var attackerName='—',attackerTeam=null;
@@ -3687,6 +3688,7 @@ function killPlayer(opts){if(window.__OH&&window.__OH.killPlayer)window.__OH.kil
   if(window.__onKillEvent)window.__onKillEvent({victim:selChar,headshot:headshot,
     byPlayer:false,selfDeath:true,victimTeam:selTeam});
   if(window.TahaddiVoice)window.TahaddiVoice.kill(null,opts.attackerFighter,headshot);
+  if(window.TahaddiScore)window.TahaddiScore.kill(null,opts.attackerFighter);
   checkRoundEnd();
 }
 function awardMoney(amount,reason){
@@ -6070,6 +6072,7 @@ function startMatch(){
   player.armor=0;player.helmet=false;
   player.nades={he:0,flash:0,smoke:0};
   fighters.forEach(function(f){f.kills=0;});
+  if(window.TahaddiScore)window.TahaddiScore.reset();
   sprintHeld=false;sprintLocked=false;syncSprintBtn();
   touchCrouch=false;touchMove.x=0;touchMove.y=0;
   $('btnCrouch').classList.remove('on');
@@ -6716,6 +6719,7 @@ window.__tahaddi={
 })();
 </script>
 <script src="voice.js?v=2"></script>
+<script src="scoreboard.js?v=1"></script>
 <script src="enhancements.js?v=20261221"></script>
 <script src="online.js?v=20261230"></script>
 <script src="online-plus.js?v=20261230"></script>
